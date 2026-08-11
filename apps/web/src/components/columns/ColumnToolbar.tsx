@@ -1,17 +1,19 @@
 import * as React from 'react';
-import { Copy, Eye, EyeOff, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDownAZ, Copy, Eye, EyeOff, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { addStep, createOperation } from '@csv-studio/core/engine/pipeline.ts';
 import type { ColumnId, Pipeline, Table as EngineTable } from '@csv-studio/core/engine/types.ts';
 import type { RenameColumnsParams } from '@csv-studio/core/engine/operations/renameColumns.ts';
 import type { DropColumnsParams } from '@csv-studio/core/engine/operations/dropColumns.ts';
 import type { HideColumnsParams } from '@csv-studio/core/engine/operations/hideColumns.ts';
 import type { DuplicateColumnParams } from '@csv-studio/core/engine/operations/duplicateColumn.ts';
+import type { SortRowsParams } from '@csv-studio/core/engine/operations/sortRows.ts';
 import { useWorkspace } from '@/state/workspace.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog.tsx';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog.tsx';
 import { NormalizeDialog } from '@/components/columns/NormalizeDialog.tsx';
+import { SortDialog } from '@/components/columns/SortDialog.tsx';
 
 export interface ColumnToolbarProps {
   entryId: string;
@@ -27,6 +29,7 @@ export function ColumnToolbar({ entryId, table, pipeline, selectedColumnIds, onC
   const [duplicateOpen, setDuplicateOpen] = React.useState(false);
   const [dropOpen, setDropOpen] = React.useState(false);
   const [normalizeOpen, setNormalizeOpen] = React.useState(false);
+  const [sortOpen, setSortOpen] = React.useState(false);
 
   const selectedIds = [...selectedColumnIds].filter((id) => table.columns.some((c) => c.id === id));
   const selectedColumns = table.columns.filter((c) => selectedColumnIds.has(c.id));
@@ -59,6 +62,11 @@ export function ColumnToolbar({ entryId, table, pipeline, selectedColumnIds, onC
       {count === 1 && (
         <Button variant="outline" size="sm" onClick={() => setDuplicateOpen(true)}>
           <Copy size={13} /> Dupliquer
+        </Button>
+      )}
+      {count === 1 && (
+        <Button variant="outline" size="sm" onClick={() => setSortOpen(true)}>
+          <ArrowDownAZ size={13} /> Trier
         </Button>
       )}
       <Button variant="outline" size="sm" onClick={() => applyHide(true)}>
@@ -114,6 +122,19 @@ export function ColumnToolbar({ entryId, table, pipeline, selectedColumnIds, onC
         initialSelectedIds={selectedIds}
         onConfirm={(params) => append(createOperation('normalize_columns', params))}
       />
+
+      {count === 1 && (
+        <SortDialog
+          open={sortOpen}
+          onOpenChange={setSortOpen}
+          table={table}
+          columnId={selectedColumns[0].id}
+          columnName={selectedColumns[0].name}
+          onConfirm={(direction, valueType) => {
+            append(createOperation<SortRowsParams>('sort_rows', { columnId: selectedColumns[0].id, direction, valueType }));
+          }}
+        />
+      )}
     </div>
   );
 }

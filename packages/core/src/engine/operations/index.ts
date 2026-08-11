@@ -15,6 +15,7 @@ import { normalizeColumnsDefinition } from './normalizeColumns.ts';
 import { renameColumnsDefinition } from './renameColumns.ts';
 import { reorderColumnsDefinition } from './reorderColumns.ts';
 import { setValueWhereDefinition } from './setValueWhere.ts';
+import { sortRowsDefinition } from './sortRows.ts';
 import { summarizeDefinition } from './summarize.ts';
 
 let registered = false;
@@ -40,4 +41,5 @@ export function registerAllOperations(): void {
   registerOperation(enrichJoinDefinition);
   registerOperation(appendRowsDefinition);
   registerOperation(summarizeDefinition);
+  registerOperation(sortRowsDefinition);
 }

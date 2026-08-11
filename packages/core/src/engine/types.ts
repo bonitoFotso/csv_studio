@@ -43,7 +43,8 @@ export type OperationType =
   | 'deduplicate'
   | 'enrich_join'
   | 'append_rows'
-  | 'summarize';
+  | 'summarize'
+  | 'sort_rows';
 
 export interface Operation<P = unknown> {
   id: string;
