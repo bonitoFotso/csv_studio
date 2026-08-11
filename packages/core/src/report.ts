@@ -18,6 +18,7 @@ const TYPE_LABEL: Record<string, string> = {
   append_rows: 'Ajouter des lignes depuis un fichier',
   summarize: 'Résumer (regrouper / agréger)',
   sort_rows: 'Trier les lignes',
+  edit_cells: 'Modifier des cellules',
 };
 
 export function operationLabel(type: string): string {

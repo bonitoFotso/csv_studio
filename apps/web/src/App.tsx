@@ -1,8 +1,10 @@
 import * as React from 'react';
 import { Copy, Download, FileText, Filter, FolderOpen, Link2, ListPlus, Save, Sigma, Sparkles } from 'lucide-react';
-import { addStep, createOperation } from '@csv-studio/core/engine/pipeline.ts';
+import { addStep, createOperation, updateStepParams } from '@csv-studio/core/engine/pipeline.ts';
 import { buildAssistantProfileExport } from '@csv-studio/core/engine/assistantExport.ts';
 import type { ReorderColumnsParams } from '@csv-studio/core/engine/operations/reorderColumns.ts';
+import type { EditCellsParams } from '@csv-studio/core/engine/operations/editCells.ts';
+import type { ColumnId, RowId } from '@csv-studio/core/engine/types.ts';
 import { mergeVisibleReorder } from '@/lib/columnOrder.ts';
 import { WorkspaceProvider, useActiveTable, useWorkspace } from '@/state/workspace.tsx';
 import { TableTabs } from '@/components/TableTabs.tsx';
@@ -50,6 +52,21 @@ function Workspace() {
   React.useEffect(() => {
     setSelectedColumnIds(new Set());
   }, [active?.entry.id]);
+
+  const editCell = (rowId: RowId, columnId: ColumnId, value: string) => {
+    if (!active) return;
+    const pipeline = active.entry.pipeline;
+    const atTip = pipeline.cursor === pipeline.steps.length;
+    const lastStep = atTip ? pipeline.steps[pipeline.steps.length - 1] : undefined;
+    if (lastStep?.operation.type === 'edit_cells') {
+      const previous = lastStep.operation.params as EditCellsParams;
+      const edits = [...previous.edits.filter((e) => !(e.rowId === rowId && e.columnId === columnId)), { rowId, columnId, value }];
+      setPipeline(active.entry.id, updateStepParams(pipeline, lastStep.operation.id, { edits } satisfies EditCellsParams));
+    } else {
+      const operation = createOperation<EditCellsParams>('edit_cells', { edits: [{ rowId, columnId, value }] });
+      setPipeline(active.entry.id, addStep(pipeline, operation));
+    }
+  };
 
   return (
     <div className="flex h-screen flex-col">
@@ -169,6 +186,7 @@ function Workspace() {
                     const operation = createOperation<ReorderColumnsParams>('reorder_columns', { order });
                     setPipeline(active.entry.id, addStep(active.entry.pipeline, operation));
                   }}
+                  onEditCell={editCell}
                 />
               </div>
               <div className="overflow-hidden border-l border-border">

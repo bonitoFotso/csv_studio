@@ -7,6 +7,7 @@ import { addExtractColumnDefinition } from './addExtractColumn.ts';
 import { addSequenceColumnDefinition } from './addSequenceColumn.ts';
 import { deduplicateDefinition } from './deduplicate.ts';
 import { dropColumnsDefinition } from './dropColumns.ts';
+import { editCellsDefinition } from './editCells.ts';
 import { enrichJoinDefinition } from './enrichJoin.ts';
 import { duplicateColumnDefinition } from './duplicateColumn.ts';
 import { filterRowsDefinition } from './filterRows.ts';
@@ -42,4 +43,5 @@ export function registerAllOperations(): void {
   registerOperation(appendRowsDefinition);
   registerOperation(summarizeDefinition);
   registerOperation(sortRowsDefinition);
+  registerOperation(editCellsDefinition);
 }

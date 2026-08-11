@@ -44,7 +44,8 @@ export type OperationType =
   | 'enrich_join'
   | 'append_rows'
   | 'summarize'
-  | 'sort_rows';
+  | 'sort_rows'
+  | 'edit_cells';
 
 export interface Operation<P = unknown> {
   id: string;

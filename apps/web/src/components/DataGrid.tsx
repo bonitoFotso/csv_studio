@@ -2,7 +2,7 @@ import * as React from 'react';
 import { GripVertical } from 'lucide-react';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { ColumnId, Row, Table as EngineTable } from '@csv-studio/core/engine/types.ts';
+import type { ColumnId, Row, RowId, Table as EngineTable } from '@csv-studio/core/engine/types.ts';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
 import { cn } from '@/lib/utils.ts';
 
@@ -20,15 +20,63 @@ function Cell({ value }: { value: string }) {
   return <span className="cell-value">{value}</span>;
 }
 
+function EditableCell({
+  value,
+  isEditing,
+  onStartEdit,
+  onCommit,
+}: {
+  value: string;
+  isEditing: boolean;
+  onStartEdit: () => void;
+  onCommit: (value: string | null) => void;
+}) {
+  const [draft, setDraft] = React.useState(value);
+
+  React.useEffect(() => {
+    if (isEditing) setDraft(value);
+  }, [isEditing, value]);
+
+  if (!isEditing) {
+    return (
+      <div className="w-full cursor-text" onDoubleClick={onStartEdit} title="Double-cliquer pour modifier">
+        <Cell value={value} />
+      </div>
+    );
+  }
+
+  return (
+    <input
+      autoFocus
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => onCommit(draft)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          onCommit(draft);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          onCommit(null);
+        }
+      }}
+      className="w-full border-none bg-transparent px-0 py-0 text-[12.5px] text-text outline-none ring-1 ring-inset ring-validated"
+    />
+  );
+}
+
 export interface DataGridProps {
   table: EngineTable;
   selectedColumnIds: Set<ColumnId>;
   onToggleColumn: (id: ColumnId) => void;
   onToggleAllColumns: (ids: ColumnId[], select: boolean) => void;
   onReorderVisibleColumns: (newVisibleOrder: ColumnId[]) => void;
+  onEditCell: (rowId: RowId, columnId: ColumnId, value: string) => void;
 }
 
-export function DataGrid({ table, selectedColumnIds, onToggleColumn, onToggleAllColumns, onReorderVisibleColumns }: DataGridProps) {
+export function DataGrid({ table, selectedColumnIds, onToggleColumn, onToggleAllColumns, onReorderVisibleColumns, onEditCell }: DataGridProps) {
+  const [editingCell, setEditingCell] = React.useState<{ rowId: RowId; columnId: ColumnId } | null>(null);
   const visibleColumns = React.useMemo(() => table.columns.filter((c) => !c.hidden), [table.columns]);
   const [dragOverId, setDragOverId] = React.useState<ColumnId | null>(null);
   const dragIdRef = React.useRef<ColumnId | null>(null);
@@ -43,11 +91,26 @@ export function DataGrid({ table, selectedColumnIds, onToggleColumn, onToggleAll
           header: col.name,
           size: 200,
           accessorFn: (row) => row.cells[col.id] ?? '',
-          cell: (ctx) => <Cell value={ctx.getValue<string>()} />,
+          cell: (ctx) => {
+            const rowId = ctx.row.original.id;
+            const value = ctx.getValue<string>();
+            const isEditing = editingCell?.rowId === rowId && editingCell?.columnId === col.id;
+            return (
+              <EditableCell
+                value={value}
+                isEditing={isEditing}
+                onStartEdit={() => setEditingCell({ rowId, columnId: col.id })}
+                onCommit={(next) => {
+                  setEditingCell(null);
+                  if (next !== null && next !== value) onEditCell(rowId, col.id, next);
+                }}
+              />
+            );
+          },
         }),
       ),
     ],
-    [visibleColumns],
+    [visibleColumns, editingCell, onEditCell],
   );
 
   const reactTable = useReactTable({
