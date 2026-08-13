@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
 import { addStep, createOperation } from '@csv-studio/core/engine/pipeline.ts';
-import type { Column, OperationType, Pipeline } from '@csv-studio/core/engine/types.ts';
+import type { OperationType, Pipeline, Table as EngineTable } from '@csv-studio/core/engine/types.ts';
 import { useWorkspace } from '@/state/workspace.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { AddConstantDialog } from '@/components/columns/add/AddConstantDialog.tsx';
@@ -9,8 +9,15 @@ import { AddConcatDialog } from '@/components/columns/add/AddConcatDialog.tsx';
 import { AddExtractDialog } from '@/components/columns/add/AddExtractDialog.tsx';
 import { AddSequenceDialog } from '@/components/columns/add/AddSequenceDialog.tsx';
 import { AddExpressionDialog } from '@/components/columns/add/AddExpressionDialog.tsx';
+import { AddBalancedRandomDialog } from '@/components/columns/add/AddBalancedRandomDialog.tsx';
 
-type Kind = 'add_constant_column' | 'add_concat_column' | 'add_extract_column' | 'add_sequence_column' | 'add_expression_column';
+type Kind =
+  | 'add_constant_column'
+  | 'add_concat_column'
+  | 'add_extract_column'
+  | 'add_sequence_column'
+  | 'add_expression_column'
+  | 'balanced_random_assign';
 
 const MENU_ITEMS: { type: Kind; label: string }[] = [
   { type: 'add_constant_column', label: 'Valeur constante' },
@@ -18,9 +25,11 @@ const MENU_ITEMS: { type: Kind; label: string }[] = [
   { type: 'add_extract_column', label: 'Extraction' },
   { type: 'add_sequence_column', label: 'Numérotation' },
   { type: 'add_expression_column', label: 'Expression simple' },
+  { type: 'balanced_random_assign', label: 'Répartition aléatoire équilibrée' },
 ];
 
-export function AddColumnMenu({ entryId, columns, pipeline }: { entryId: string; columns: Column[]; pipeline: Pipeline }) {
+export function AddColumnMenu({ entryId, table, pipeline }: { entryId: string; table: EngineTable; pipeline: Pipeline }) {
+  const columns = table.columns;
   const { setPipeline } = useWorkspace();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [activeDialog, setActiveDialog] = React.useState<Kind | null>(null);
@@ -86,6 +95,12 @@ export function AddColumnMenu({ entryId, columns, pipeline }: { entryId: string;
         onOpenChange={(o) => !o && setActiveDialog(null)}
         columns={columns}
         onConfirm={(params) => append('add_expression_column', params)}
+      />
+      <AddBalancedRandomDialog
+        open={activeDialog === 'balanced_random_assign'}
+        onOpenChange={(o) => !o && setActiveDialog(null)}
+        table={table}
+        onConfirm={(params) => append('balanced_random_assign', params)}
       />
     </div>
   );

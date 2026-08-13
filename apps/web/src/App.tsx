@@ -139,7 +139,7 @@ function Workspace() {
             </div>
 
             <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
-              <AddColumnMenu entryId={active.entry.id} columns={active.displayTable.columns} pipeline={active.entry.pipeline} />
+              <AddColumnMenu entryId={active.entry.id} table={active.displayTable} pipeline={active.entry.pipeline} />
               <div className="h-5 w-px bg-border" />
               <ColumnToolbar
                 entryId={active.entry.id}

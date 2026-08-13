@@ -45,7 +45,8 @@ export type OperationType =
   | 'append_rows'
   | 'summarize'
   | 'sort_rows'
-  | 'edit_cells';
+  | 'edit_cells'
+  | 'balanced_random_assign';
 
 export interface Operation<P = unknown> {
   id: string;
