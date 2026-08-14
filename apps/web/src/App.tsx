@@ -7,6 +7,7 @@ import type { EditCellsParams } from '@csv-studio/core/engine/operations/editCel
 import type { ColumnId, RowId } from '@csv-studio/core/engine/types.ts';
 import { mergeVisibleReorder } from '@/lib/columnOrder.ts';
 import { WorkspaceProvider, useActiveTable, useWorkspace } from '@/state/workspace.tsx';
+import { ProjectBar } from '@/components/projects/ProjectBar.tsx';
 import { TableTabs } from '@/components/TableTabs.tsx';
 import { ImportZone } from '@/components/ImportZone.tsx';
 import { DataGrid } from '@/components/DataGrid.tsx';
@@ -28,7 +29,7 @@ import { BusyIndicator } from '@/components/ui/busy-indicator.tsx';
 import { useDelayedFlag } from '@/hooks/useDelayedFlag.ts';
 
 function Workspace() {
-  const { tables, activeId, setPipeline } = useWorkspace();
+  const { tables, activeId, activeProjectId, setPipeline } = useWorkspace();
   const active = useActiveTable();
   const [importOpen, setImportOpen] = React.useState(tables.length === 0);
   const [exportOpen, setExportOpen] = React.useState(false);
@@ -53,6 +54,12 @@ function Workspace() {
     setSelectedColumnIds(new Set());
   }, [active?.entry.id]);
 
+  // Changer de projet ne doit jamais laisser l'écran d'import d'un projet précédent affiché
+  // par-dessus les onglets (déjà corrects, filtrés) du nouveau projet.
+  React.useEffect(() => {
+    setImportOpen(false);
+  }, [activeProjectId]);
+
   const editCell = (rowId: RowId, columnId: ColumnId, value: string) => {
     if (!active) return;
     const pipeline = active.entry.pipeline;
@@ -70,6 +77,7 @@ function Workspace() {
 
   return (
     <div className="flex h-screen flex-col">
+      <ProjectBar />
       <TableTabs onOpenImport={() => setImportOpen(true)} onSelectTab={() => setImportOpen(false)} />
 
       {showImport ? (
