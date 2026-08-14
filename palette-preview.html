@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV Studio — palette</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 28px 72px;
+    background: var(--bg-canvas); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+    font-size: 14px; line-height: 1.5;
+    transition: background .18s, color .18s;
+  }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 40px; }
+  h1 { font-size: 20px; font-weight: 800; letter-spacing: -.4px; margin: 0; }
+  h1 em { font-style: normal; color: var(--accent); }
+  h2 {
+    font-size: 10px; letter-spacing: 1.6px; text-transform: uppercase;
+    color: var(--text-secondary); font-weight: 700;
+    margin: 44px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-subtle);
+  }
+  p.note { color: var(--text-secondary); max-width: 62ch; margin: -6px 0 18px; }
+
+  button.toggle {
+    margin-left: auto; background: var(--accent); color: var(--accent-fg);
+    border: 0; border-radius: 8px; padding: 8px 16px;
+    font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button.toggle:hover { background: var(--accent-hover); }
+  :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+  .sw { border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; background: var(--bg-raised); }
+  .sw .chip { height: 44px; }
+  .sw .meta { padding: 7px 9px; font-size: 10.5px; }
+  .sw .name { font-weight: 600; }
+  .sw .hex { color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px;
+          font-variant-numeric: tabular-nums; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  thead th { background: var(--table-header-bg); color: var(--table-header-fg);
+             text-align: left; font-size: 10.5px; letter-spacing: .8px; text-transform: uppercase;
+             padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tbody td { padding: 8px 12px; border-bottom: 1px solid var(--table-grid); }
+  tbody tr:nth-child(even) { background: var(--table-row-even); }
+  tbody tr:hover { background: var(--table-row-hover); }
+  tbody tr.selected { background: var(--table-row-selected); }
+  td.num { text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  /* Sémantique de valeur : la couleur ne travaille jamais seule, le glyphe porte
+     l'information pour un lecteur daltonien ou une impression noir et blanc. */
+  .v-null  { color: var(--value-null); font-style: italic; }
+  .v-empty { color: var(--value-empty); }
+  .v-zero  { color: var(--value-number); }
+  .v-coerced { color: var(--value-coerced); background: var(--value-coerced-bg);
+               padding: 1px 5px; border-radius: 4px; }
+  .v-invalid { color: var(--value-invalid); background: var(--value-invalid-bg);
+               padding: 1px 5px; border-radius: 4px; text-decoration: underline wavy; }
+  .v-date  { color: var(--value-date); }
+
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px;
+           padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .badge::before { font-family: ui-monospace, monospace; font-weight: 700; }
+  .b-exact  { background: var(--match-exact-bg);  color: var(--match-exact); }
+  .b-exact::before  { content: '='; }
+  .b-strong { background: var(--match-strong-bg); color: var(--match-strong); }
+  .b-strong::before { content: '≈'; }
+  .b-weak   { background: var(--match-weak-bg);   color: var(--match-weak); }
+  .b-weak::before   { content: '?'; }
+  .b-none   { background: var(--match-none-bg);   color: var(--match-none); }
+  .b-none::before   { content: '×'; }
+
+  .diffrow { display: grid; gap: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .diffrow div { padding: 6px 12px; border-left: 3px solid transparent; border-radius: 4px; }
+  .d-add { background: var(--diff-added-bg);   color: var(--diff-added-fg);   border-left-color: var(--diff-added-fg); }
+  .d-rem { background: var(--diff-removed-bg); color: var(--diff-removed-fg); border-left-color: var(--diff-removed-fg); }
+  .d-chg { background: var(--diff-changed-bg); color: var(--diff-changed-fg); border-left-color: var(--diff-changed-fg); }
+  .d-nil { color: var(--diff-unchanged-fg); }
+
+  .surfaces { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .surfaces > div { flex: 1; padding: 20px 14px; font-size: 11px; color: var(--text-secondary); }
+  .s1 { background: var(--bg-canvas); } .s2 { background: var(--bg-surface); }
+  .s3 { background: var(--bg-raised); } .s4 { background: var(--bg-inset); }
+
+  .bars { display: flex; align-items: flex-end; gap: 10px; height: 96px; }
+  .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+  .bar i { width: 100%; border-radius: 4px 4px 0 0; display: block; }
+  .bar span { font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+</style>
+</head>
+<body>
+
+<header>
+  <img src="logo/csvstudio-mark.svg" width="36" height="36" alt="">
+  <h1>CSV <em>Studio</em> — palette</h1>
+  <button class="toggle" onclick="
+    const h=document.documentElement;
+    h.dataset.theme = h.dataset.theme==='dark' ? 'light' : 'dark';
+    this.textContent = h.dataset.theme==='dark' ? 'Passer en clair' : 'Passer en sombre';
+  ">Passer en sombre</button>
+</header>
+
+<h2>Surfaces</h2>
+<div class="surfaces">
+  <div class="s1">canvas</div><div class="s2">surface</div><div class="s3">raised</div><div class="s4">inset</div>
+</div>
+
+<h2>Texte et accent</h2>
+<div class="swatches" id="core"></div>
+
+<h2>États</h2>
+<div class="swatches" id="status"></div>
+
+<h2>Sémantique de valeur</h2>
+<p class="note">
+  Trois absences, trois rendus qui ne se confondent pas — et un zéro qui se rend
+  comme n'importe quel nombre, parce qu'il en est un.
+</p>
+<table>
+  <thead>
+    <tr><th>client_id</th><th>raison_sociale</th><th class="num">solde</th><th>date_maj</th><th>statut</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>C-1041</td><td>Sotramaf SARL</td><td class="num v-zero">0,00</td><td class="v-date">2026-03-11</td><td>actif</td></tr>
+    <tr class="selected"><td>C-1042</td><td><span class="v-empty">""</span></td><td class="num">1 250,00</td><td class="v-date">2026-03-12</td><td>actif</td></tr>
+    <tr><td>C-1043</td><td>Ets Kamdem</td><td class="num v-null">∅ null</td><td class="v-null">∅ null</td><td>suspendu</td></tr>
+    <tr><td>C-1044</td><td>Bâtir & Co</td><td class="num"><span class="v-coerced">1 400,00</span></td><td class="v-date">2026-03-12</td><td>actif</td></tr>
+    <tr><td>C-1045</td><td>Nkolo Trading</td><td class="num"><span class="v-invalid">n/a</span></td><td class="v-empty">""</td><td>actif</td></tr>
+  </tbody>
+</table>
+<p class="note" style="margin-top:14px">
+  <span class="v-null">∅ null</span> absence de valeur ·
+  <span class="v-empty">""</span> chaîne vide ·
+  <span class="v-zero">0,00</span> zéro ·
+  <span class="v-coerced">1 400,00</span> type forcé à la lecture ·
+  <span class="v-invalid">n/a</span> parsing échoué
+</p>
+
+<h2>Confiance de rapprochement</h2>
+<p class="note">
+  L'échelle dit quoi faire, pas à quel point c'est bon. Rien ne passe au vert
+  tant qu'un humain n'a pas confirmé — c'est ce qui empêche l'écran de remappage
+  de ressembler à une tâche déjà terminée.
+</p>
+<div class="badges">
+  <span class="badge b-exact">exact</span>
+  <span class="badge b-strong">fort — pré-rempli</span>
+  <span class="badge b-weak">faible — à décider</span>
+  <span class="badge b-none">aucun candidat</span>
+</div>
+
+<h2>Diff d'étape</h2>
+<div class="diffrow">
+  <div class="d-add">+ montant_ht &nbsp;&nbsp;1 250,00</div>
+  <div class="d-rem">− montant &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1 250</div>
+  <div class="d-chg">~ devise &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;XAF → XAF</div>
+  <div class="d-nil">&nbsp;&nbsp;client_id &nbsp;&nbsp;C-1041</div>
+</div>
+
+<h2>Série de graphiques</h2>
+<p class="note">
+  Ordre catégoriel figé, validé par <code>validate_palette.js</code> (skill dataviz) plutôt que
+  choisi à l'œil. Deux teintes (n°4 jaune, n°5 magenta) passent sous 3:1 de contraste sur fond
+  clair — l'étiquette de valeur est donc obligatoire à côté de la barre, jamais la couleur seule.
+</p>
+<div class="bars">
+  <div class="bar"><i style="background:var(--chart-1);height:82%"></i><span>82</span></div>
+  <div class="bar"><i style="background:var(--chart-2);height:64%"></i><span>64</span></div>
+  <div class="bar"><i style="background:var(--chart-3);height:47%"></i><span>47</span></div>
+  <div class="bar"><i style="background:var(--chart-4);height:71%"></i><span>71</span></div>
+  <div class="bar"><i style="background:var(--chart-5);height:38%"></i><span>38</span></div>
+  <div class="bar"><i style="background:var(--chart-6);height:55%"></i><span>55</span></div>
+</div>
+
+<script>
+  const core = ['--text','--text-secondary','--text-muted','--text-link','--accent','--accent-hover','--accent-subtle','--border','--border-strong'];
+  const status = ['--success','--success-subtle','--warning','--warning-subtle','--danger','--danger-subtle','--info','--info-subtle','--value-null','--value-empty'];
+
+  function render() {
+    const cs = getComputedStyle(document.documentElement);
+    for (const [id, list] of [['core', core], ['status', status]]) {
+      document.getElementById(id).innerHTML = list.map(v => {
+        const val = cs.getPropertyValue(v).trim();
+        return `<div class="sw"><div class="chip" style="background:var(${v})"></div>
+                <div class="meta"><div class="name">${v.replace('--','')}</div><div class="hex">${val}</div></div></div>`;
+      }).join('');
+    }
+  }
+  render();
+  new MutationObserver(() => setTimeout(render, 30))
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+</script>
+</body>
+</html>

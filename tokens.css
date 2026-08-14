@@ -1,0 +1,232 @@
+/*
+ * Référence de palette CSV Studio — sœur de `apps/web/src/index.css`, pas un système parallèle.
+ * Tout rôle qui existe déjà dans l'app réutilise exactement son hex (bg/surface/border/text/
+ * destructive/validated/empty-cell) ; les rôles supplémentaires (accent, valeurs sémantiques,
+ * confiance de rapprochement, diff, graphiques) suivent la même logique : un texte coloré est
+ * toujours vérifié au contraste WCAG (texte ≥4.5:1 sur son propre fond), jamais choisi à l'œil.
+ * Les 6 couleurs de `--chart-*` sont les 6 premières teintes catégorielles validées par le skill
+ * dataviz (node scripts/validate_palette.js) — PASS sur les bandes de luminosité, le plancher de
+ * chroma, la séparation daltonisme (protan/déotéran) et le seuil vision normale, en clair comme
+ * en sombre ; seul le contraste ressort en WARN (attendu pour des teintes claires comme le jaune
+ * ou le magenta) et c'est pourquoi la section "Série de graphiques" de palette-preview.html porte
+ * des étiquettes de valeur visibles à côté des barres, pas seulement la couleur.
+ */
+
+:root {
+  --bg-canvas: #f4f6f8;
+  --bg-surface: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-inset: #eceff2;
+
+  --text: #2b303a;
+  --text-secondary: #5b6472;
+  --text-muted: #8a93a1;
+  --text-link: #4f46e5;
+
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-subtle: #eef2ff;
+  --accent-fg: #ffffff;
+
+  --border: #d8dee4;
+  --border-subtle: #e6eaee;
+  --border-strong: #b9c1cb;
+  --focus-ring: #6366f1;
+
+  --table-header-bg: #f4f6f8;
+  --table-header-fg: #5b6472;
+  --table-row-even: #fafbfc;
+  --table-row-hover: #eef2ff;
+  --table-row-selected: #e0e7ff;
+  --table-grid: #e6eaee;
+
+  /* Trois absences, trois rendus : null (typé, italique), "" (vide), 0 (un nombre comme un autre). */
+  --value-null: #8a93a1;
+  --value-empty: #b7bfc9;
+  --value-number: #2b303a;
+  --value-date: #0e7490;
+  --value-coerced: #92400e;
+  --value-coerced-bg: #fef3c7;
+  --value-invalid: #c4321e;
+  --value-invalid-bg: #fbe9e6;
+
+  /* Rien ne passe au vert sans confirmation humaine : "fort" reste indigo (pré-rempli, pas validé). */
+  --match-exact: #059669;
+  --match-exact-bg: #e3f5ee;
+  --match-strong: #4338ca;
+  --match-strong-bg: #eef2ff;
+  --match-weak: #92400e;
+  --match-weak-bg: #fef3c7;
+  --match-none: #5b6472;
+  --match-none-bg: #eceff2;
+
+  --diff-added-bg: #e3f5ee;
+  --diff-added-fg: #059669;
+  --diff-removed-bg: #fbe9e6;
+  --diff-removed-fg: #c4321e;
+  --diff-changed-bg: #fef3c7;
+  --diff-changed-fg: #92400e;
+  --diff-unchanged-fg: #8a93a1;
+
+  --success: #059669;
+  --success-subtle: #e3f5ee;
+  --warning: #92400e;
+  --warning-subtle: #fef3c7;
+  --danger: #c4321e;
+  --danger-subtle: #fbe9e6;
+  --info: #4338ca;
+  --info-subtle: #eef2ff;
+
+  /* Ordre catégoriel figé (validate_palette.js, mode light) : ne jamais réordonner ni cycler. */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-6: #008300;
+}
+
+:root[data-theme="dark"] {
+  --bg-canvas: #14171b;
+  --bg-surface: #1b1f24;
+  --bg-raised: #22262c;
+  --bg-inset: #101317;
+
+  --text: #dfe3e8;
+  --text-secondary: #98a1ad;
+  --text-muted: #6b7280;
+  --text-link: #a5b4fc;
+
+  --accent: #6366f1;
+  --accent-hover: #818cf8;
+  --accent-subtle: #1e1b4b;
+  --accent-fg: #ffffff;
+
+  --border: #30353d;
+  --border-subtle: #262b31;
+  --border-strong: #454c56;
+  --focus-ring: #818cf8;
+
+  --table-header-bg: #1b1f24;
+  --table-header-fg: #98a1ad;
+  --table-row-even: #1f242a;
+  --table-row-hover: #23263a;
+  --table-row-selected: #2d2f5c;
+  --table-grid: #262b31;
+
+  --value-null: #6b7280;
+  --value-empty: #4b5563;
+  --value-number: #dfe3e8;
+  --value-date: #22d3ee;
+  --value-coerced: #fbbf24;
+  --value-coerced-bg: #3a2a0a;
+  --value-invalid: #ef5a45;
+  --value-invalid-bg: #3a1b17;
+
+  --match-exact: #34d399;
+  --match-exact-bg: #12332a;
+  --match-strong: #a5b4fc;
+  --match-strong-bg: #1e1b4b;
+  --match-weak: #fbbf24;
+  --match-weak-bg: #3a2a0a;
+  --match-none: #98a1ad;
+  --match-none-bg: #22262c;
+
+  --diff-added-bg: #12332a;
+  --diff-added-fg: #34d399;
+  --diff-removed-bg: #3a1b17;
+  --diff-removed-fg: #ef5a45;
+  --diff-changed-bg: #3a2a0a;
+  --diff-changed-fg: #fbbf24;
+  --diff-unchanged-fg: #6b7280;
+
+  --success: #34d399;
+  --success-subtle: #12332a;
+  --warning: #fbbf24;
+  --warning-subtle: #3a2a0a;
+  --danger: #ef5a45;
+  --danger-subtle: #3a1b17;
+  --info: #a5b4fc;
+  --info-subtle: #1e1b4b;
+
+  /* Même 6 teintes, étape "sombre" (validate_palette.js --mode dark) — pas une palette séparée. */
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #008300;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-canvas: #14171b;
+    --bg-surface: #1b1f24;
+    --bg-raised: #22262c;
+    --bg-inset: #101317;
+
+    --text: #dfe3e8;
+    --text-secondary: #98a1ad;
+    --text-muted: #6b7280;
+    --text-link: #a5b4fc;
+
+    --accent: #6366f1;
+    --accent-hover: #818cf8;
+    --accent-subtle: #1e1b4b;
+    --accent-fg: #ffffff;
+
+    --border: #30353d;
+    --border-subtle: #262b31;
+    --border-strong: #454c56;
+    --focus-ring: #818cf8;
+
+    --table-header-bg: #1b1f24;
+    --table-header-fg: #98a1ad;
+    --table-row-even: #1f242a;
+    --table-row-hover: #23263a;
+    --table-row-selected: #2d2f5c;
+    --table-grid: #262b31;
+
+    --value-null: #6b7280;
+    --value-empty: #4b5563;
+    --value-number: #dfe3e8;
+    --value-date: #22d3ee;
+    --value-coerced: #fbbf24;
+    --value-coerced-bg: #3a2a0a;
+    --value-invalid: #ef5a45;
+    --value-invalid-bg: #3a1b17;
+
+    --match-exact: #34d399;
+    --match-exact-bg: #12332a;
+    --match-strong: #a5b4fc;
+    --match-strong-bg: #1e1b4b;
+    --match-weak: #fbbf24;
+    --match-weak-bg: #3a2a0a;
+    --match-none: #98a1ad;
+    --match-none-bg: #22262c;
+
+    --diff-added-bg: #12332a;
+    --diff-added-fg: #34d399;
+    --diff-removed-bg: #3a1b17;
+    --diff-removed-fg: #ef5a45;
+    --diff-changed-bg: #3a2a0a;
+    --diff-changed-fg: #fbbf24;
+    --diff-unchanged-fg: #6b7280;
+
+    --success: #34d399;
+    --success-subtle: #12332a;
+    --warning: #fbbf24;
+    --warning-subtle: #3a2a0a;
+    --danger: #ef5a45;
+    --danger-subtle: #3a1b17;
+    --info: #a5b4fc;
+    --info-subtle: #1e1b4b;
+
+    --chart-1: #3987e5;
+    --chart-2: #d95926;
+    --chart-3: #199e70;
+    --chart-4: #c98500;
+    --chart-5: #d55181;
+    --chart-6: #008300;
+  }
+}

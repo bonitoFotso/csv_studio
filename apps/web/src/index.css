@@ -14,8 +14,13 @@
 
   --color-destructive: #c4321e;
   --color-destructive-bg: #fbe9e6;
-  --color-validated: #0f7a5c;
+  --color-validated: #059669;
   --color-validated-bg: #e3f5ee;
+
+  /* Indigo de la planche logo (logo/CsvStudioLogo.tsx) : action principale de l'app. */
+  --color-accent: #4f46e5;
+  --color-accent-hover: #4338ca;
+  --color-accent-fg: #ffffff;
 
   --color-empty-cell: #b7bfc9;
 }
@@ -31,8 +36,12 @@
 
   --color-destructive: #ef5a45;
   --color-destructive-bg: #3a1b17;
-  --color-validated: #3ecf9a;
+  --color-validated: #34d399;
   --color-validated-bg: #12332a;
+
+  --color-accent: #6366f1;
+  --color-accent-hover: #818cf8;
+  --color-accent-fg: #ffffff;
 
   --color-empty-cell: #4b5563;
 }
@@ -49,8 +58,12 @@
 
     --color-destructive: #ef5a45;
     --color-destructive-bg: #3a1b17;
-    --color-validated: #3ecf9a;
+    --color-validated: #34d399;
     --color-validated-bg: #12332a;
+
+    --color-accent: #6366f1;
+    --color-accent-hover: #818cf8;
+    --color-accent-fg: #ffffff;
 
     --color-empty-cell: #4b5563;
   }

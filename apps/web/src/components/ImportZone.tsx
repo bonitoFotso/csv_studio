@@ -4,6 +4,8 @@ import { parseCsvText } from '@csv-studio/core/csv.ts';
 import { createTableFromRows } from '@csv-studio/core/engine/table.ts';
 import { useWorkspace } from '@/state/workspace.tsx';
 import { Button } from '@/components/ui/button.tsx';
+import { Badge } from '@/components/ui/badge.tsx';
+import { CsvStudioLogo } from '@/components/CsvStudioLogo.tsx';
 
 function tableNameFromFilename(filename: string): string {
   return filename.replace(/\.[^.]+$/, '');
@@ -43,7 +45,12 @@ export function ImportZone({ onImported }: { onImported?: () => void }) {
   };
 
   return (
-    <div className="flex h-full items-center justify-center p-8">
+    <div className="flex h-full flex-col items-center justify-center gap-8 p-8">
+      <div className="flex flex-col items-center gap-3">
+        <CsvStudioLogo height={44} />
+        <Badge variant="validated">100 % local · aucune donnée envoyée sur le réseau</Badge>
+      </div>
+
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -58,7 +65,7 @@ export function ImportZone({ onImported }: { onImported?: () => void }) {
         <p className="text-sm text-text">Glissez-déposez un ou plusieurs fichiers CSV ici</p>
         <p className="text-xs text-text-muted">ou</p>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+          <Button variant="accent" size="sm" onClick={() => fileInputRef.current?.click()}>
             Choisir des fichiers
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setPasteOpen((v) => !v)}>
