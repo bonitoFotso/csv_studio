@@ -17,6 +17,7 @@ import {
 } from '@/persistence/db.ts';
 import { syncWorkspaceEntries } from '@/state/persistWorkspace.ts';
 import { workerClient } from '@/worker/client.ts';
+import { LoadingScreen } from '@/components/ui/loading-screen.tsx';
 
 export type { ProjectTask };
 
@@ -349,7 +350,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const value = React.useMemo(() => ({ state, dispatch }), [state]);
 
   if (!hydrated) {
-    return <div className="flex h-screen items-center justify-center text-[13px] text-text-muted">Chargement de l'espace de travail…</div>;
+    return <LoadingScreen label="Chargement de l'espace de travail…" fullScreen />;
   }
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

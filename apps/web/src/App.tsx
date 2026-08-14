@@ -25,7 +25,8 @@ import { AppendRowsDialog } from '@/components/append/AppendRowsDialog.tsx';
 import { SummarizeDialog } from '@/components/summarize/SummarizeDialog.tsx';
 import { ReportExportDialog } from '@/components/report/ReportExportDialog.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import { BusyIndicator } from '@/components/ui/busy-indicator.tsx';
+import { TopProgressBar } from '@/components/ui/top-progress-bar.tsx';
+import { LoadingScreen } from '@/components/ui/loading-screen.tsx';
 import { useDelayedFlag } from '@/hooks/useDelayedFlag.ts';
 
 function Workspace() {
@@ -77,6 +78,7 @@ function Workspace() {
 
   return (
     <div className="flex h-screen flex-col">
+      <TopProgressBar active={showBusy} progress={active?.progress} />
       <ProjectBar />
       <TableTabs onOpenImport={() => setImportOpen(true)} onSelectTab={() => setImportOpen(false)} />
 
@@ -85,11 +87,10 @@ function Workspace() {
           <ImportZone onImported={() => setImportOpen(false)} />
         </div>
       ) : !active ? (
-        <div className="flex flex-1 items-center justify-center text-[13px] text-text-muted">Calcul en cours…</div>
+        <LoadingScreen label="Calcul en cours…" />
       ) : (
         active && (
           <>
-            {showBusy && <BusyIndicator progress={active.progress} />}
             <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
               <span className="cell-value text-[12.5px] text-text-muted">{active.entry.displayName}</span>
               <div className="flex gap-2">

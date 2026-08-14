@@ -21,6 +21,8 @@
   --color-accent: #4f46e5;
   --color-accent-hover: #4338ca;
   --color-accent-fg: #ffffff;
+  /* Cyan du dégradé du bouclier — décoratif (barre de chargement, indicateurs), pas encore de sens sémantique propre. */
+  --color-accent-data: #06b6d4;
 
   --color-empty-cell: #b7bfc9;
 }
@@ -64,6 +66,7 @@
     --color-accent: #6366f1;
     --color-accent-hover: #818cf8;
     --color-accent-fg: #ffffff;
+    --color-accent-data: #22d3ee;
 
     --color-empty-cell: #4b5563;
   }
@@ -101,5 +104,13 @@ body {
   }
   100% {
     transform: translateX(400%);
+  }
+}
+
+/* LoadingScreen (ui/loading-screen.tsx) : seul l'anneau de 4 boules tourne, le repère du logo au
+   centre reste fixe — c'est l'anneau qui a cette animation, jamais le logo lui-même. */
+@keyframes orbit-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
