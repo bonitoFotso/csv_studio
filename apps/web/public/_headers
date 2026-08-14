@@ -7,10 +7,14 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# index.html référence les assets hashés du jour : jamais de cache, pour qu'un nouveau déploiement
-# soit visible immédiatement au prochain chargement plutôt que de servir une version périmée qui
-# pointerait vers des assets hashés qui n'existent peut-être plus.
+# index.html (landing) et app/index.html (coquille React) référencent chacun les assets hashés du
+# jour : jamais de cache, pour qu'un nouveau déploiement soit visible immédiatement au prochain
+# chargement plutôt que de servir une version périmée qui pointerait vers des assets hashés qui
+# n'existent peut-être plus.
 /index.html
+  Cache-Control: no-cache
+
+/app/index.html
   Cache-Control: no-cache
 
 # CSP stricte : la promesse centrale du projet (aucune donnée envoyée nulle part) tient toujours,

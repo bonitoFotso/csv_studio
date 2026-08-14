@@ -10,7 +10,8 @@ compatibility_date = "2026-07-30"
 
 [assets]
 directory = "./dist"
-# Route absente du bundle (ex. /candidats/42) : sert index.html plutôt qu'un 404 brut — nécessaire
-# pour une SPA qui gère elle-même sa navigation, si un routeur d'URL est ajouté plus tard
-# (aujourd'hui l'app n'a qu'une seule vue, mais ce réglage est sans effet négatif en attendant).
+# Route absente du bundle : sert `/index.html` (la landing page statique, pas l'app) plutôt qu'un
+# 404 brut — comportement voulu pour une URL inconnue. `/` et `/app/` sont chacune un fichier réel
+# du build (site multi-page Vite, voir apps/web/vite.config.ts) et se résolvent normalement avant
+# que ce fallback n'entre en jeu ; il ne s'applique qu'aux chemins qui ne correspondent à rien.
 not_found_handling = "single-page-application"

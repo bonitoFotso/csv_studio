@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14171b" media="(prefers-color-scheme: dark)" />
+
+    <title>CSV Studio — dédoublonner, rapprocher et nettoyer vos CSV, 100 % local</title>
+    <meta
+      name="description"
+      content="CSV Studio nettoie, dédoublonne et rapproche vos fichiers CSV entièrement dans votre navigateur : aucun envoi sur le réseau, aucune donnée ne quitte votre poste. Pipeline rejouable, recettes réutilisables, export PDF, serveur MCP pour brancher un assistant IA sans upload."
+    />
+    <link rel="canonical" href="https://csv-studio.bonitofotso55.workers.dev/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CSV Studio" />
+    <meta property="og:title" content="CSV Studio — dédoublonner, rapprocher et nettoyer vos CSV, 100 % local" />
+    <meta
+      property="og:description"
+      content="Dédoublonnage, rapprochement et nettoyage de CSV entièrement dans le navigateur. Aucun backend, aucune donnée envoyée sur le réseau."
+    />
+    <meta property="og:url" content="https://csv-studio.bonitofotso55.workers.dev/" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="CSV Studio — dédoublonner, rapprocher et nettoyer vos CSV, 100 % local" />
+    <meta
+      name="twitter:description"
+      content="Dédoublonnage, rapprochement et nettoyage de CSV entièrement dans le navigateur. Aucun backend, aucune donnée envoyée sur le réseau."
+    />
+
+    <!-- Bloc de données, pas de script exécutable : `script-src` de la CSP (apps/web/public/_headers)
+         ne s'applique qu'au JavaScript, jamais à un `<script type="application/ld+json">`. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "CSV Studio",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Tout système avec un navigateur web",
+        "description": "Application 100 % côté navigateur pour dédoublonner, rapprocher et nettoyer des fichiers CSV. Aucun backend, aucune donnée envoyée sur le réseau.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+        "url": "https://csv-studio.bonitofotso55.workers.dev/"
+      }
+    </script>
+
+    <style>
+      :root {
+        --bg-canvas: #f4f6f8;
+        --bg-surface: #ffffff;
+        --bg-inset: #eceff2;
+        --text: #2b303a;
+        --text-secondary: #5b6472;
+        --text-muted: #8a93a1;
+        --border: #d8dee4;
+        --accent: #4f46e5;
+        --accent-hover: #4338ca;
+        --accent-fg: #ffffff;
+        --validated: #059669;
+        --validated-bg: #e3f5ee;
+        --shield: #0b1220;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg-canvas: #14171b;
+          --bg-surface: #1b1f24;
+          --bg-inset: #22262c;
+          --text: #dfe3e8;
+          --text-secondary: #98a1ad;
+          --text-muted: #6b7280;
+          --border: #30353d;
+          --accent: #6366f1;
+          --accent-hover: #818cf8;
+          --accent-fg: #ffffff;
+          --validated: #34d399;
+          --validated-bg: #12332a;
+        }
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg-canvas);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+      }
+      a { color: var(--accent); }
+      .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+      header.site {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 20px 0;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+      .brand strong { font-size: 17px; font-weight: 800; letter-spacing: -0.3px; }
+      .brand strong em { font-style: normal; color: var(--validated); }
+
+      .btn {
+        display: inline-flex; align-items: center; gap: 8px;
+        border-radius: 8px; padding: 10px 20px; font-weight: 600; font-size: 14.5px;
+        text-decoration: none; border: 1px solid transparent; cursor: pointer;
+        transition: background-color .15s, border-color .15s;
+      }
+      .btn-accent { background: var(--accent); color: var(--accent-fg); }
+      .btn-accent:hover { background: var(--accent-hover); }
+      .btn-outline { background: transparent; color: var(--text); border-color: var(--border); }
+      .btn-outline:hover { background: var(--bg-inset); }
+
+      .badge {
+        display: inline-flex; align-items: center; gap: 6px;
+        background: var(--validated-bg); color: var(--validated);
+        border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600;
+      }
+      .badge::before { content: '●'; font-size: 9px; }
+
+      main { padding-bottom: 80px; }
+
+      .hero { text-align: center; padding: 56px 0 48px; }
+      .hero .badge { margin-bottom: 22px; }
+      h1 { font-size: clamp(28px, 4.4vw, 42px); font-weight: 800; letter-spacing: -0.8px; margin: 0 0 16px; }
+      h1 em { font-style: normal; color: var(--validated); }
+      .lede { font-size: 17px; color: var(--text-secondary); max-width: 620px; margin: 0 auto 32px; }
+      .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+
+      h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; margin: 0 0 8px; }
+      section { padding: 48px 0; border-top: 1px solid var(--border); }
+      .section-lede { color: var(--text-secondary); max-width: 640px; margin: 0 0 32px; }
+
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+      .card {
+        background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px;
+        padding: 20px;
+      }
+      .card .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin-bottom: 12px; }
+      .card h3 { font-size: 15px; margin: 0 0 6px; }
+      .card p { font-size: 13.5px; color: var(--text-secondary); margin: 0; }
+
+      .steps { counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
+      .step { position: relative; padding-left: 44px; }
+      .step::before {
+        counter-increment: step; content: counter(step);
+        position: absolute; left: 0; top: 0;
+        width: 30px; height: 30px; border-radius: 8px;
+        background: var(--bg-inset); color: var(--text);
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 800; font-size: 13.5px;
+      }
+      .step h3 { font-size: 15px; margin: 0 0 6px; }
+      .step p { font-size: 13.5px; color: var(--text-secondary); margin: 0; }
+
+      .privacy { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+      .privacy ul { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 14px; }
+      .privacy li { margin: 6px 0; }
+
+      .cta-final { text-align: center; }
+      .cta-final .btn { margin-top: 4px; }
+
+      footer { border-top: 1px solid var(--border); padding: 28px 0; color: var(--text-muted); font-size: 12.5px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="site">
+        <a class="brand" href="/">
+          <svg viewBox="0 0 48 48" width="30" height="30" fill="none" role="img" aria-label="CSV Studio">
+            <defs>
+              <linearGradient id="hdr-shield" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#818CF8" />
+                <stop offset="55%" stop-color="#22D3EE" />
+                <stop offset="100%" stop-color="#34D399" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M24 4 8 10v12c0 10.5 6.8 20.1 16 23 9.2-2.9 16-12.5 16-23V10L24 4Z"
+              fill="#0B1220" stroke="url(#hdr-shield)" stroke-width="3" stroke-linejoin="round"
+            />
+            <rect x="16" y="16" width="7" height="7" rx="1.6" fill="#818CF8" />
+            <rect x="25" y="16" width="7" height="7" rx="1.6" fill="#22D3EE" />
+            <rect x="16" y="25" width="7" height="7" rx="1.6" fill="#22D3EE" />
+            <rect x="25" y="25" width="7" height="7" rx="1.6" fill="#34D399" />
+          </svg>
+          <strong>CSV <em>Studio</em></strong>
+        </a>
+        <a class="btn btn-outline" href="/app/">Lancer l'application</a>
+      </header>
+
+      <main>
+        <section class="hero" style="border-top: none; padding-top: 24px;">
+          <span class="badge">100 % local · aucune donnée envoyée sur le réseau</span>
+          <h1>Nettoyez, dédoublonnez et rapprochez vos CSV — <em>sans jamais les envoyer nulle part</em></h1>
+          <p class="lede">
+            CSV Studio tourne entièrement dans votre navigateur. Pas de backend, pas d'upload : vos
+            fichiers restent sur votre poste du premier import jusqu'à l'export, et votre travail en
+            cours est retrouvé automatiquement à la réouverture de l'onglet.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-accent" href="/app/">Lancer l'application</a>
+            <a class="btn btn-outline" href="#fonctionnalites">Voir les fonctionnalités</a>
+          </div>
+        </section>
+
+        <section id="fonctionnalites">
+          <h2>Un pipeline de nettoyage complet</h2>
+          <p class="section-lede">
+            Chaque étape est visible, désactivable et rejouable — jamais de transformation
+            silencieuse ni de conversion qui abîme la donnée d'origine.
+          </p>
+          <div class="grid">
+            <div class="card">
+              <div class="dot"></div>
+              <h3>Dédoublonnage intelligent</h3>
+              <p>Doublons exacts ou quasi-exacts, sur une ou plusieurs colonnes, avec aperçu avant suppression.</p>
+            </div>
+            <div class="card">
+              <div class="dot" style="background:#06B6D4"></div>
+              <h3>Rapprochement entre deux fichiers</h3>
+              <p>Jointure exacte ou floue pour faire correspondre deux listes qui ne partagent pas de clé propre.</p>
+            </div>
+            <div class="card">
+              <div class="dot" style="background:#10B981"></div>
+              <h3>Nettoyage sans perte</h3>
+              <p>Renommer, filtrer, normaliser, extraire, calculer — toute valeur reste une chaîne fidèle à l'original.</p>
+            </div>
+            <div class="card">
+              <div class="dot"></div>
+              <h3>Recettes réutilisables</h3>
+              <p>Sauvegardez un pipeline et rejouez-le sur un nouveau fichier du même format, colonne par colonne.</p>
+            </div>
+            <div class="card">
+              <div class="dot" style="background:#06B6D4"></div>
+              <h3>Rapports PDF</h3>
+              <p>Générez un rapport avec graphiques directement depuis vos données, sans tableur intermédiaire.</p>
+            </div>
+            <div class="card">
+              <div class="dot" style="background:#10B981"></div>
+              <h3>Serveur MCP local</h3>
+              <p>Branchez un assistant IA sur vos CSV via un serveur MCP en local — vos fichiers ne sortent toujours pas de votre machine.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="comment-ca-marche">
+          <h2>Comment ça marche</h2>
+          <div class="steps">
+            <div class="step">
+              <h3>Importez</h3>
+              <p>Glissez-déposez un ou plusieurs CSV, ou collez du texte tabulé directement.</p>
+            </div>
+            <div class="step">
+              <h3>Nettoyez</h3>
+              <p>Construisez un pipeline d'étapes visuelles, annulables et rejouables à tout moment.</p>
+            </div>
+            <div class="step">
+              <h3>Exportez</h3>
+              <p>Récupérez le CSV propre, la recette réutilisable, ou un rapport PDF prêt à partager.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="confidentialite">
+          <h2>Confidentialité par construction</h2>
+          <div class="privacy">
+            <p class="section-lede" style="margin-bottom: 0; flex: 1; min-width: 240px;">
+              Ce n'est pas une option qu'on active : CSV Studio n'a tout simplement pas de serveur
+              vers lequel envoyer vos données.
+            </p>
+            <ul style="flex: 1; min-width: 240px;">
+              <li>Aucune requête réseau vers un tiers, à aucun moment</li>
+              <li>Fonctionne hors ligne après le premier chargement</li>
+              <li>Travail en cours sauvegardé localement (IndexedDB), retrouvé à la réouverture</li>
+              <li>Le serveur MCP tourne en local (stdio) et n'ouvre aucune connexion sortante</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="cta-final">
+          <h2>Prêt à nettoyer votre premier fichier ?</h2>
+          <p class="section-lede" style="margin-left: auto; margin-right: auto;">
+            Aucune inscription, aucune installation — l'application s'ouvre directement dans l'onglet.
+          </p>
+          <a class="btn btn-accent" href="/app/">Lancer l'application</a>
+        </section>
+      </main>
+
+      <footer>CSV Studio — application locale, sans backend.</footer>
+    </div>
+  </body>
+</html>
