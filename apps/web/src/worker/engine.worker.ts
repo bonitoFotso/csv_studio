@@ -1,5 +1,5 @@
 import { registerAllOperations } from '@csv-studio/core/engine/operations/index.ts';
-import { replay } from '@csv-studio/core/engine/replay.ts';
+import { runReplayJob } from '../lib/linkedTables.ts';
 import { computeDuplicateGroups } from '@csv-studio/core/engine/dedupe.ts';
 import { matchRowsExact } from '@csv-studio/core/engine/join.ts';
 import { resolveFuzzyMatchesChunked } from '@csv-studio/core/engine/fuzzyJoin.ts';
@@ -36,8 +36,8 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   try {
     switch (msg.kind) {
       case 'replay': {
-        const result = replay(msg.sourceTable, msg.steps, msg.cursor, {
-          auxiliaryTables: msg.auxiliaryTables,
+        const job = { sourceTable: msg.sourceTable, steps: msg.steps, cursor: msg.cursor, auxiliaryTables: msg.auxiliaryTables, links: msg.links };
+        const result = runReplayJob(job, {
           onStepProgress: (done, total) => post({ kind: 'progress', requestId: msg.requestId, done, total }),
         });
         post({ kind: 'replayResult', requestId: msg.requestId, result });

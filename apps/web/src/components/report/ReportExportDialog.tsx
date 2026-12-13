@@ -18,11 +18,13 @@ interface ReportExportDialogProps {
   entry: WorkspaceEntry;
   displayTable: Table;
   reportsByIndex: Map<number, OperationReport>;
+  /** Tables auxiliaires effectives (liens vivants résolus), voir `useActiveTable`. */
+  auxiliaryTables: Table[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function ReportExportDialog({ entry, displayTable, reportsByIndex, open, onOpenChange }: ReportExportDialogProps) {
+export function ReportExportDialog({ entry, displayTable, reportsByIndex, auxiliaryTables, open, onOpenChange }: ReportExportDialogProps) {
   const [spec, setSpec] = React.useState<ReportSpec | null>(null);
   const [parseErrors, setParseErrors] = React.useState<string[]>([]);
   const [mapping, setMapping] = React.useState<ColumnMapping>({});
@@ -70,7 +72,7 @@ export function ReportExportDialog({ entry, displayTable, reportsByIndex, open, 
     setGenerating(true);
     try {
       const computed = computeReport(spec, displayTable, mapping);
-      const traceability = buildTraceability(entry.sourceTable, Object.values(entry.auxiliaryTables), entry.pipeline, reportsByIndex);
+      const traceability = buildTraceability(entry.sourceTable, auxiliaryTables, entry.pipeline, reportsByIndex);
       const { renderReportPdfToBlob } = await import('@/pdf/exportReportPdfBrowser.tsx');
       const blob = await renderReportPdfToBlob({
         report: computed,

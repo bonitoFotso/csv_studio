@@ -7,6 +7,8 @@ import { useWorkspace } from '@/state/workspace.tsx';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { MiniFileImport } from '@/components/recipes/MiniFileImport.tsx';
+import { OpenTablePicker, type PickedOpenTable } from '@/components/tables/OpenTablePicker.tsx';
+import { describeLinkOrigin } from '@/lib/linkedTables.ts';
 
 export function AppendRowsDialog({
   entryId,
@@ -21,19 +23,23 @@ export function AppendRowsDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { setPipeline, setAuxiliaryTable } = useWorkspace();
+  const { setPipeline, setAuxiliaryTable, setTableLink } = useWorkspace();
   const [sourceTable, setSourceTable] = React.useState<EngineTable | null>(null);
+  /** Origine quand le fichier source vient d'un onglet ouvert (null = fichier importé depuis le disque). */
+  const [picked, setPicked] = React.useState<Omit<PickedOpenTable, 'table'> | null>(null);
   const [mapping, setMapping] = React.useState<ColumnMapping>({});
 
   React.useEffect(() => {
     if (open) {
       setSourceTable(null);
+      setPicked(null);
       setMapping({});
     }
   }, [open]);
 
-  const loadSource = (t: EngineTable) => {
+  const loadSource = (t: EngineTable, origin: Omit<PickedOpenTable, 'table'> | null = null) => {
     setSourceTable(t);
+    setPicked(origin);
     setMapping(
       suggestColumnMapping(
         table.columns.map((c) => c.name),
@@ -48,6 +54,7 @@ export function AppendRowsDialog({
   const apply = () => {
     if (!sourceTable || !canApply) return;
     setAuxiliaryTable(entryId, sourceTable);
+    if (picked?.link) setTableLink(entryId, sourceTable.id, picked.link);
 
     const columnMapping = table.columns
       .map((c) => {
@@ -71,13 +78,16 @@ export function AppendRowsDialog({
         </DialogHeader>
 
         {!sourceTable ? (
-          <MiniFileImport label="Importez le fichier dont vous voulez ajouter les lignes" onLoaded={loadSource} />
+          <div className="space-y-3">
+            <MiniFileImport label="Importez le fichier dont vous voulez ajouter les lignes" onLoaded={(t) => loadSource(t)} />
+            <OpenTablePicker currentEntryId={entryId} onPick={({ table: t, ...origin }) => loadSource(t, origin)} />
+          </div>
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between rounded-md border border-border bg-surface-alt px-2.5 py-1.5 text-[12px]">
               <span>
                 Fichier source : <span className="cell-value font-medium">{sourceTable.name}</span> ({sourceTable.rows.length.toLocaleString('fr-FR')} ligne(s)
-                à ajouter)
+                à ajouter{picked ? ` — ${describeLinkOrigin(picked.originName, picked.link)}` : ''})
               </span>
               <Button variant="ghost" size="sm" onClick={() => setSourceTable(null)}>
                 Changer de fichier

@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Pipeline, Recipe, Table } from '@csv-studio/core/engine/types.ts';
+import type { TableLink } from '@/lib/linkedTables.ts';
 
 export interface StoredWorkspaceEntry {
   id: string;
@@ -9,6 +10,8 @@ export interface StoredWorkspaceEntry {
   sourceTable: Table;
   pipeline: Pipeline;
   auxiliaryTables: Record<string, Table>;
+  /** Liens vivants vers d'autres onglets (absent sur les onglets enregistrés avant cette fonctionnalité). Champ non indexé : pas de nouvelle version de schéma Dexie. */
+  linkedTables?: Record<string, TableLink>;
   order: number;
   updatedAt: number;
 }

@@ -18,6 +18,8 @@ import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
 import { FuzzyValidationScreen } from '@/components/join/FuzzyValidationScreen.tsx';
+import { OpenTablePicker, type PickedOpenTable } from '@/components/tables/OpenTablePicker.tsx';
+import { describeLinkOrigin } from '@/lib/linkedTables.ts';
 import { UnmatchedRightScreen } from '@/components/join/UnmatchedRightScreen.tsx';
 
 type Collision = 'prefix' | 'suffix' | 'overwrite' | 'skip';
@@ -72,7 +74,9 @@ export function EnrichJoinDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { setPipeline, setAuxiliaryTable, importTable } = useWorkspace();
+  const { setPipeline, setAuxiliaryTable, setTableLink, importTable } = useWorkspace();
+  /** Origine quand le fichier de droite vient d'un onglet ouvert (null = fichier importé ou collé). */
+  const [picked, setPicked] = React.useState<Omit<PickedOpenTable, 'table'> | null>(null);
   const [rightTable, setRightTable] = React.useState<EngineTable | null>(null);
   const [isDragging, setIsDragging] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -105,6 +109,7 @@ export function EnrichJoinDialog({
 
   const resetAll = () => {
     setRightTable(null);
+    setPicked(null);
     setStrategy('exact');
     setKeyPairs([]);
     setMultiMatch('first');
@@ -129,8 +134,9 @@ export function EnrichJoinDialog({
     if (open) resetAll();
   }, [open]);
 
-  const loadRightTable = (t: EngineTable) => {
+  const loadRightTable = (t: EngineTable, origin: Omit<PickedOpenTable, 'table'> | null = null) => {
     setRightTable(t);
+    setPicked(origin);
     setKeyPairs([{ leftColumnId: table.columns[0]?.id ?? '', rightColumnId: t.columns[0]?.id ?? '', normalization: 'text' }]);
     setBlockingPairs([{ leftColumnId: table.columns[0]?.id ?? '', rightColumnId: t.columns[0]?.id ?? '', normalization: 'text' }]);
   };
@@ -195,6 +201,7 @@ export function EnrichJoinDialog({
   const apply = () => {
     if (!rightTable || !canApply) return;
     setAuxiliaryTable(entryId, rightTable);
+    if (picked?.link) setTableLink(entryId, rightTable.id, picked.link);
 
     let params: EnrichJoinParams;
     if (strategy === 'exact') {
@@ -271,48 +278,51 @@ export function EnrichJoinDialog({
         </DialogHeader>
 
         {!rightTable ? (
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragging(false);
-              const file = e.dataTransfer.files[0];
-              if (file) void importFile(file);
-            }}
-            className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-10 text-center ${isDragging ? 'border-text bg-surface-alt' : 'border-border'}`}
-          >
-            <UploadCloud size={22} className="text-text-faint" />
-            <p className="text-[12.5px] text-text">Importez le second fichier (celui qui contient les colonnes à copier)</p>
-            <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
-              Choisir un fichier
-            </Button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv,text/csv,.txt"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
+          <div className="space-y-3">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                const file = e.dataTransfer.files[0];
                 if (file) void importFile(file);
-                e.target.value = '';
               }}
-            />
-            <button
-              className="text-[11px] text-text-muted underline"
-              onClick={async () => {
-                const text = await navigator.clipboard.readText().catch(() => '');
-                if (text.trim()) {
-                  const parsed = parseCsvText(text);
-                  loadRightTable(createTableFromRows(`collé ${new Date().toLocaleTimeString('fr-FR')}`, parsed.columnNames, parsed.rows));
-                }
-              }}
+              className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-10 text-center ${isDragging ? 'border-text bg-surface-alt' : 'border-border'}`}
             >
-              ou coller depuis le presse-papiers
-            </button>
+              <UploadCloud size={22} className="text-text-faint" />
+              <p className="text-[12.5px] text-text">Importez le second fichier (celui qui contient les colonnes à copier)</p>
+              <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                Choisir un fichier
+              </Button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,text/csv,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void importFile(file);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                className="text-[11px] text-text-muted underline"
+                onClick={async () => {
+                  const text = await navigator.clipboard.readText().catch(() => '');
+                  if (text.trim()) {
+                    const parsed = parseCsvText(text);
+                    loadRightTable(createTableFromRows(`collé ${new Date().toLocaleTimeString('fr-FR')}`, parsed.columnNames, parsed.rows));
+                  }
+                }}
+              >
+                ou coller depuis le presse-papiers
+              </button>
+            </div>
+            <OpenTablePicker currentEntryId={entryId} onPick={({ table: t, ...origin }) => loadRightTable(t, origin)} />
           </div>
         ) : showingUnmatchedRight && fuzzyResolution && rightTable && fuzzyConfig ? (
           <UnmatchedRightScreen
@@ -339,7 +349,7 @@ export function EnrichJoinDialog({
             <div className="flex items-center justify-between rounded-md border border-border bg-surface-alt px-2.5 py-1.5 text-[12px]">
               <span>
                 Fichier de droite : <span className="cell-value font-medium">{rightTable.name}</span> ({rightTable.rows.length.toLocaleString('fr-FR')} lignes,{' '}
-                {rightTable.columns.length} colonnes)
+                {rightTable.columns.length} colonnes{picked ? ` — ${describeLinkOrigin(picked.originName, picked.link)}` : ''})
               </span>
               <Button variant="ghost" size="sm" onClick={resetAll}>
                 Changer de fichier

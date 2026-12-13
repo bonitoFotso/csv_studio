@@ -32,7 +32,7 @@ import { LoadingScreen } from '@/components/ui/loading-screen.tsx';
 import { useDelayedFlag } from '@/hooks/useDelayedFlag.ts';
 
 function Workspace() {
-  const { tables, activeId, activeProjectId, setPipeline } = useWorkspace();
+  const { tables, activeId, activeProjectId, setPipeline, setTableLink } = useWorkspace();
   const active = useActiveTable();
   const [importOpen, setImportOpen] = React.useState(tables.length === 0);
   const [exportOpen, setExportOpen] = React.useState(false);
@@ -168,6 +168,25 @@ function Workspace() {
               />
             </div>
 
+            {active.brokenLinks.length > 0 && (
+              <div className="space-y-1 border-b border-border bg-surface-alt px-3 py-1.5 text-[12px]">
+                {active.brokenLinks.map((b) => (
+                  <div key={b.auxTableId} className="flex items-center gap-2">
+                    <span className="flex-1">
+                      Lien vers « {active.entry.auxiliaryTables[b.auxTableId]?.name ?? 'onglet inconnu'} »{' '}
+                      {b.reason === 'missing'
+                        ? "rompu : l'onglet lié a été fermé ou son projet supprimé."
+                        : 'ignoré : il crée une boucle entre onglets liés.'}{' '}
+                      La dernière copie enregistrée est utilisée.
+                    </span>
+                    <Button size="sm" variant="ghost" onClick={() => setTableLink(active.entry.id, b.auxTableId, null)}>
+                      Garder la copie et retirer le lien
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {selectedRowIds.size > 0 && (
               <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
                 <RowToolbar
@@ -279,12 +298,13 @@ function Workspace() {
               open={summarizeOpen}
               onOpenChange={setSummarizeOpen}
             />
-            <SaveRecipeDialog entry={active.entry} open={saveRecipeOpen} onOpenChange={setSaveRecipeOpen} />
+            <SaveRecipeDialog entry={active.entry} auxiliaryTables={active.auxiliaryTables} open={saveRecipeOpen} onOpenChange={setSaveRecipeOpen} />
             <LoadRecipeDialog entry={active.entry} open={loadRecipeOpen} onOpenChange={setLoadRecipeOpen} />
             <ReportExportDialog
               entry={active.entry}
               displayTable={active.displayTable}
               reportsByIndex={active.reportsByIndex}
+              auxiliaryTables={active.auxiliaryTables}
               open={reportExportOpen}
               onOpenChange={setReportExportOpen}
             />
@@ -292,6 +312,7 @@ function Workspace() {
               entry={active.entry}
               displayTable={active.displayTable}
               reportsByIndex={active.reportsByIndex}
+              auxiliaryTables={active.auxiliaryTables}
               open={chartBuilderOpen}
               onOpenChange={setChartBuilderOpen}
             />

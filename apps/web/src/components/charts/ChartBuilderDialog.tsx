@@ -75,12 +75,15 @@ export function ChartBuilderDialog({
   entry,
   displayTable,
   reportsByIndex,
+  auxiliaryTables,
   open,
   onOpenChange,
 }: {
   entry: WorkspaceEntry;
   displayTable: EngineTable;
   reportsByIndex: Map<number, OperationReport>;
+  /** Tables auxiliaires effectives (liens vivants résolus), voir `useActiveTable`. */
+  auxiliaryTables: EngineTable[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -239,7 +242,7 @@ export function ChartBuilderDialog({
     setExportError(null);
     try {
       const computed = await workerClient.computeReport(spec, table, identityMapping).promise;
-      const traceability = buildTraceability(entry.sourceTable, Object.values(entry.auxiliaryTables), entry.pipeline, reportsByIndex);
+      const traceability = buildTraceability(entry.sourceTable, auxiliaryTables, entry.pipeline, reportsByIndex);
       const { renderReportPdfToBlob } = await import('@/pdf/exportReportPdfBrowser.tsx');
       const blob = await renderReportPdfToBlob({ report: computed, mode: 'draft', traceability });
       downloadBlob(`${safeFileName(title)}.pdf`, blob);

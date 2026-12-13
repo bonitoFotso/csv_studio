@@ -2,7 +2,8 @@ import { createId } from '@csv-studio/core/engine/ids.ts';
 import type { DedupMode, DuplicateGroup } from '@csv-studio/core/engine/dedupe.ts';
 import type { KeyPair, MatchResult } from '@csv-studio/core/engine/join.ts';
 import type { FuzzyMatchConfig, FuzzyResolution } from '@csv-studio/core/engine/fuzzyJoin.ts';
-import type { ReplayOptions, ReplayResult } from '@csv-studio/core/engine/replay.ts';
+import type { ReplayOptions } from '@csv-studio/core/engine/replay.ts';
+import type { LinkedJob, LinkedReplayResult } from '../lib/linkedTables.ts';
 import type { DetectedType } from '@csv-studio/core/engine/profile.ts';
 import type { ComputedReport } from '@csv-studio/core/engine/reportSpecCompute.ts';
 import type { ReportSpec } from '@csv-studio/core/engine/reportSpec.ts';
@@ -74,9 +75,10 @@ function callWorker<T>(request: DistributiveOmit<WorkerRequest, 'requestId'>, on
 }
 
 export const workerClient = {
-  replay(sourceTable: Table, steps: PipelineStep[], cursor: number, options: ReplayOptions = {}): WorkerCall<ReplayResult> {
+  /** `links` : tables auxiliaires à recalculer depuis un onglet lié (lien vivant), voir `lib/linkedTables.ts`. */
+  replay(sourceTable: Table, steps: PipelineStep[], cursor: number, options: ReplayOptions & { links?: LinkedJob[] } = {}): WorkerCall<LinkedReplayResult> {
     return callWorker(
-      { kind: 'replay', sourceTable, steps, cursor, auxiliaryTables: options.auxiliaryTables ?? [] },
+      { kind: 'replay', sourceTable, steps, cursor, auxiliaryTables: options.auxiliaryTables ?? [], links: options.links ?? [] },
       options.onStepProgress,
     );
   },

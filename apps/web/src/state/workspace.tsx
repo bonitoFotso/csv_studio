@@ -17,6 +17,7 @@ import {
 } from '@/persistence/db.ts';
 import { syncWorkspaceEntries } from '@/state/persistWorkspace.ts';
 import { workerClient } from '@/worker/client.ts';
+import { buildReplayJob, dependencyRefs, dependsOn as dependsOnEntry, refsKey, type BrokenLink, type ReplayJob, type TableLink } from '@/lib/linkedTables.ts';
 import { LoadingScreen } from '@/components/ui/loading-screen.tsx';
 
 export type { ProjectTask };
@@ -30,6 +31,12 @@ export interface WorkspaceEntry {
   pipeline: Pipeline;
   /** Fichiers de droite importés pour un rapprochement (enrich_join), indexés par leur propre Table.id. */
   auxiliaryTables: Record<string, Table>;
+  /**
+   * Tables auxiliaires qui suivent un autre onglet (lien vivant), par `Table.id` de la copie
+   * stockée dans `auxiliaryTables` — recalculées depuis cet onglet à chaque rejeu, la copie ne
+   * servant que de repli s'il a été fermé. Voir `lib/linkedTables.ts`.
+   */
+  linkedTables: Record<string, TableLink>;
 }
 
 export interface Project {
@@ -58,6 +65,7 @@ type Action =
   | { type: 'SET_ACTIVE'; id: string }
   | { type: 'SET_PIPELINE'; id: string; pipeline: Pipeline }
   | { type: 'SET_AUXILIARY_TABLE'; id: string; table: Table }
+  | { type: 'SET_TABLE_LINK'; id: string; auxTableId: string; link: TableLink | null }
   | { type: 'CREATE_PROJECT'; name: string }
   | { type: 'RENAME_PROJECT'; id: string; name: string }
   | { type: 'SET_PROJECT_OBJECTIVE'; id: string; objective: string }
@@ -99,6 +107,7 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
           sourceTable: stored.sourceTable,
           pipeline: stored.pipeline,
           auxiliaryTables: stored.auxiliaryTables,
+          linkedTables: stored.linkedTables ?? {},
         };
       }
       const order = sortedEntries.map((s) => s.id);
@@ -139,6 +148,7 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
         sourceTable: action.table,
         pipeline: createPipeline(action.table.id),
         auxiliaryTables: {},
+        linkedTables: {},
       };
       return {
         ...state,
@@ -178,6 +188,13 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
         ...state,
         entries: { ...state.entries, [action.id]: { ...entry, auxiliaryTables: { ...entry.auxiliaryTables, [action.table.id]: action.table } } },
       };
+    }
+    case 'SET_TABLE_LINK': {
+      const entry = state.entries[action.id];
+      if (!entry) return state;
+      const { [action.auxTableId]: _previous, ...others } = entry.linkedTables;
+      const linkedTables = action.link ? { ...others, [action.auxTableId]: action.link } : others;
+      return { ...state, entries: { ...state.entries, [action.id]: { ...entry, linkedTables } } };
     }
     case 'CREATE_PROJECT': {
       const project = freshProject(action.name);
@@ -374,6 +391,17 @@ export function useWorkspace() {
     setActive: (id: string) => dispatch({ type: 'SET_ACTIVE', id }),
     setPipeline: (id: string, pipeline: Pipeline) => dispatch({ type: 'SET_PIPELINE', id, pipeline }),
     setAuxiliaryTable: (id: string, table: Table) => dispatch({ type: 'SET_AUXILIARY_TABLE', id, table }),
+    setTableLink: (id: string, auxTableId: string, link: TableLink | null) => dispatch({ type: 'SET_TABLE_LINK', id, auxTableId, link }),
+    /** Tous les onglets ouverts, tous projets confondus, dans l'ordre des projets puis des onglets — pour choisir un second fichier parmi eux. */
+    allTables: state.projectOrder.flatMap((projectId) =>
+      state.order
+        .filter((id) => state.entries[id].projectId === projectId)
+        .map((id) => ({ entry: state.entries[id], projectId, projectName: state.projects[projectId]?.name ?? '' })),
+    ),
+    /** Tâche de rejeu d'un onglet, liens vivants résolus — pour calculer la table affichée d'un onglet qui n'est pas l'onglet actif. */
+    buildReplayJob: (entryId: string): ReplayJob => buildReplayJob(entryId, state.entries).job,
+    /** Vrai si `fromId` dépend (par liens vivants, directement ou non) de `targetId` : le lier à `targetId` créerait un cycle. */
+    entryDependsOn: (fromId: string, targetId: string): boolean => dependsOnEntry(state.entries, fromId, targetId),
 
     projects: state.projectOrder.map((id) => state.projects[id]),
     activeProjectId: state.activeProjectId,
@@ -396,50 +424,63 @@ export function useWorkspace() {
 }
 
 interface CachedReplay {
-  sourceTable: Table;
-  pipeline: Pipeline;
-  auxiliaryTables: Record<string, Table>;
+  /** Clé des références dont dépend ce résultat (onglet + onglets liés), voir `dependencyRefs`. */
+  depsKey: string;
   table: Table;
   reportsByIndex: Map<number, OperationReport>;
+  /** Tables auxiliaires effectives : copies stockées, sauf celles d'un lien vivant, recalculées. */
+  auxiliaryTables: Table[];
+  brokenLinks: BrokenLink[];
 }
 
 /**
  * Table active + son pipeline + la table affichée (rejouée jusqu'au curseur).
  * Le rejeu tourne dans un Worker (voir `src/worker/`) pour ne jamais geler l'UI sur une grosse table.
  * On garde le dernier résultat connu par onglet : changer d'onglet ou rouvrir un onglet déjà calculé
- * ne redéclenche pas de calcul tant que son pipeline n'a pas changé (comparaison par référence).
+ * ne redéclenche pas de calcul tant que ni son pipeline ni celui d'un onglet qu'il suit par lien
+ * vivant n'a changé (comparaison par référence, `dependencyRefs`).
  */
 export function useActiveTable() {
   const { state } = useWorkspaceContext();
   const entry = state.activeId ? state.entries[state.activeId] : null;
+  const entryId = entry?.id ?? null;
+  const depsKey = entryId ? refsKey(dependencyRefs(entryId, state.entries)) : '';
 
   const cacheRef = React.useRef(new Map<string, CachedReplay>());
   const [, forceRender] = React.useReducer((c: number) => c + 1, 0);
   const [recalculating, setRecalculating] = React.useState(false);
   const [progress, setProgress] = React.useState<{ done: number; total: number } | null>(null);
 
+  // `state.entries` est lu au moment où `depsKey` change (il en est dérivé) : inutile de le mettre
+  // en dépendance, ce qui relancerait le rejeu à chaque modification d'un onglet sans rapport.
+  const entriesRef = React.useRef(state.entries);
+  entriesRef.current = state.entries;
+
   React.useEffect(() => {
-    if (!entry) return;
-    const cached = cacheRef.current.get(entry.id);
-    const stillValid = cached && cached.sourceTable === entry.sourceTable && cached.pipeline === entry.pipeline && cached.auxiliaryTables === entry.auxiliaryTables;
-    if (stillValid) return;
+    if (!entryId) return;
+    const cached = cacheRef.current.get(entryId);
+    if (cached && cached.depsKey === depsKey) return;
 
     setRecalculating(true);
     setProgress(null);
 
-    const call = workerClient.replay(entry.sourceTable, entry.pipeline.steps, entry.pipeline.cursor, {
-      auxiliaryTables: Object.values(entry.auxiliaryTables),
+    const { job, broken } = buildReplayJob(entryId, entriesRef.current);
+    const call = workerClient.replay(job.sourceTable, job.steps, job.cursor, {
+      auxiliaryTables: job.auxiliaryTables,
+      links: job.links,
       onStepProgress: (done, total) => setProgress({ done, total }),
     });
 
     call.promise
       .then((result) => {
-        cacheRef.current.set(entry.id, {
-          sourceTable: entry.sourceTable,
-          pipeline: entry.pipeline,
-          auxiliaryTables: entry.auxiliaryTables,
+        const byId = new Map(job.auxiliaryTables.map((t) => [t.id, t]));
+        for (const t of result.linkedAuxiliaryTables) byId.set(t.id, t);
+        cacheRef.current.set(entryId, {
+          depsKey,
           table: result.table,
           reportsByIndex: result.reportsByIndex,
+          auxiliaryTables: [...byId.values()],
+          brokenLinks: broken,
         });
         setRecalculating(false);
         setProgress(null);
@@ -452,7 +493,7 @@ export function useActiveTable() {
       });
 
     return () => call.cancel();
-  }, [entry]);
+  }, [entryId, depsKey]);
 
   if (!entry) return null;
   const cached = cacheRef.current.get(entry.id);
@@ -462,6 +503,9 @@ export function useActiveTable() {
     entry,
     displayTable: cached.table,
     reportsByIndex: cached.reportsByIndex,
+    /** À utiliser plutôt que `entry.auxiliaryTables` (traçabilité, recettes) : tient compte des liens vivants. */
+    auxiliaryTables: cached.auxiliaryTables,
+    brokenLinks: cached.brokenLinks,
     recalculating,
     progress,
   };

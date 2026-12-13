@@ -9,7 +9,18 @@ import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
 
-export function SaveRecipeDialog({ entry, open, onOpenChange }: { entry: WorkspaceEntry; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function SaveRecipeDialog({
+  entry,
+  auxiliaryTables,
+  open,
+  onOpenChange,
+}: {
+  entry: WorkspaceEntry;
+  /** Tables auxiliaires effectives (liens vivants résolus), voir `useActiveTable`. */
+  auxiliaryTables: Table[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [name, setName] = React.useState(entry.displayName);
   const [alsoDownload, setAlsoDownload] = React.useState(true);
 
@@ -24,7 +35,6 @@ export function SaveRecipeDialog({ entry, open, onOpenChange }: { entry: Workspa
 
   const save = () => {
     if (!name.trim()) return;
-    const auxiliaryTables: Table[] = Object.values(entry.auxiliaryTables);
     const recipe = buildRecipe(name.trim(), entry.sourceTable, entry.pipeline, auxiliaryTables);
     void saveRecipe({ id: recipe.id, name: recipe.name, createdAt: recipe.createdAt, recipe });
     if (alsoDownload) {
