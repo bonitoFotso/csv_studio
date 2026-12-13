@@ -1,7 +1,7 @@
-import { createId } from '../ids.ts';
+import { nextColumnId } from '../ids.ts';
 import type { ConditionGroup } from '../filterEngine.ts';
 import { evaluateGroup } from '../filterEngine.ts';
-import type { ColumnId, OperationDefinition, Row, Table } from '../types.ts';
+import type { ApplyContext, ColumnId, OperationDefinition, Row, Table } from '../types.ts';
 import type { SetValueWhereTarget } from './setValueWhere.ts';
 import { collectConditionColumnIds, mapConditionColumns } from './filterRows.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
@@ -61,13 +61,13 @@ function partitionRows(rows: Row[], partitions: BalancedRandomAssignPartition[])
 export const balancedRandomAssignDefinition: OperationDefinition<BalancedRandomAssignParams> = {
   type: 'balanced_random_assign',
 
-  apply(table: Table, params: BalancedRandomAssignParams) {
+  apply(table: Table, params: BalancedRandomAssignParams, ctx?: ApplyContext) {
     if (params.labels.length === 0) throw new Error('balanced_random_assign nécessite au moins une étiquette.');
 
     let columns = table.columns;
     let targetId: ColumnId;
     if (params.target.kind === 'new') {
-      targetId = createId();
+      targetId = nextColumnId(ctx);
       columns = [...table.columns, { id: targetId, name: params.target.name, hidden: false }];
     } else {
       targetId = params.target.columnId;

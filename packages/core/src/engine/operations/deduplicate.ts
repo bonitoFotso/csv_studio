@@ -1,6 +1,6 @@
-import { createId } from '../ids.ts';
+import { nextColumnId } from '../ids.ts';
 import { computeDuplicateGroups, mergeFirstNonEmpty, mostCompleteRow, type DedupMode } from '../dedupe.ts';
-import type { ColumnId, OperationDefinition, Row, RowId, Table } from '../types.ts';
+import type { ApplyContext, ColumnId, OperationDefinition, Row, RowId, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
 export type DedupAction = 'keep_first' | 'keep_last' | 'keep_most_complete' | 'merge_first_nonempty' | 'flag_only';
@@ -21,7 +21,7 @@ function resolveAction(groupKey: string, params: DeduplicateParams): DedupAction
 export const deduplicateDefinition: OperationDefinition<DeduplicateParams> = {
   type: 'deduplicate',
 
-  apply(table: Table, params: DeduplicateParams) {
+  apply(table: Table, params: DeduplicateParams, ctx?: ApplyContext) {
     const groups = computeDuplicateGroups(table, params.keyColumnIds, params.mode);
 
     const flaggedRowIds = new Set<RowId>();
@@ -55,7 +55,7 @@ export const deduplicateDefinition: OperationDefinition<DeduplicateParams> = {
     let columns = table.columns;
     let flagColumnId: string | null = null;
     if (needsFlagColumn) {
-      flagColumnId = createId();
+      flagColumnId = nextColumnId(ctx);
       columns = [...table.columns, { id: flagColumnId, name: params.flagColumnName?.trim() || '_doublon', hidden: false }];
     }
 

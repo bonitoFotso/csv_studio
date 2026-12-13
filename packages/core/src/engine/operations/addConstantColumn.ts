@@ -1,5 +1,5 @@
-import { createId } from '../ids.ts';
-import type { OperationDefinition, Table } from '../types.ts';
+import { nextColumnId } from '../ids.ts';
+import type { ApplyContext, OperationDefinition, Table } from '../types.ts';
 import { makeReport } from './reportUtil.ts';
 
 export interface AddConstantColumnParams {
@@ -10,8 +10,8 @@ export interface AddConstantColumnParams {
 export const addConstantColumnDefinition: OperationDefinition<AddConstantColumnParams> = {
   type: 'add_constant_column',
 
-  apply(table: Table, params: AddConstantColumnParams) {
-    const newId = createId();
+  apply(table: Table, params: AddConstantColumnParams, ctx?: ApplyContext) {
+    const newId = nextColumnId(ctx);
     const columns = [...table.columns, { id: newId, name: params.name, hidden: false }];
     const rows = table.rows.map((r) => ({ ...r, cells: { ...r.cells, [newId]: params.value } }));
     return {

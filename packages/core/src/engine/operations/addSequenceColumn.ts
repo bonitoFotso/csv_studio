@@ -1,4 +1,4 @@
-import { createId } from '../ids.ts';
+import { nextColumnId } from '../ids.ts';
 import type { ApplyContext, OperationDefinition, Table } from '../types.ts';
 import { makeReport } from './reportUtil.ts';
 
@@ -12,7 +12,7 @@ export const addSequenceColumnDefinition: OperationDefinition<AddSequenceColumnP
   type: 'add_sequence_column',
 
   apply(table: Table, params: AddSequenceColumnParams, ctx: ApplyContext) {
-    const newId = createId();
+    const newId = nextColumnId(ctx);
     const columns = [...table.columns, { id: newId, name: params.name, hidden: false }];
     const rows = table.rows.map((r) => ({
       ...r,

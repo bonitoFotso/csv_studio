@@ -1,3 +1,5 @@
+import { createOperation } from '../pipeline.ts';
+import { replay } from '../replay.ts';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { registerAllOperations } from './index.ts';
 import { getOperationDefinition } from '../registry.ts';
@@ -93,5 +95,39 @@ describe('edit_cells', () => {
   it('rebind refuse explicitement de rejouer cette étape', () => {
     const def = getOperationDefinition('edit_cells');
     expect(() => def.rebind({ edits: [] }, {})).toThrow(/ne peut pas être rejouée/);
+  });
+  describe('colonne créée par une étape précédente (rejeu complet)', () => {
+    // Bug signalé : impossible de modifier une cellule d'une colonne ajoutée. La colonne recevait
+    // un UUID aléatoire à chaque rejeu ; l'édition, enregistrée avec l'id vu à l'écran, ne
+    // retrouvait plus sa colonne au rejeu suivant (« Colonne introuvable »).
+    const cases: [string, string, unknown][] = [
+      ['add_constant_column', 'statut', { name: 'statut', value: 'à traiter' }],
+      ['duplicate_column', 'nom (copie)', null],
+      ['summarize', 'n', null],
+    ];
+
+    for (const [type, newColumnName, fixedParams] of cases) {
+      it(`${type} : la modification d'une cellule de la nouvelle colonne survit au rejeu`, () => {
+        const t = createTableFromRows('candidats', ['nom'], [{ nom: 'Fotso' }, { nom: 'Kamga' }]);
+        const nomId = getColumnId(t, 'nom');
+        const params =
+          type === 'duplicate_column'
+            ? { columnId: nomId, newName: 'nom (copie)' }
+            : type === 'summarize'
+              ? { groupBy: [{ columnId: nomId, normalization: 'none' }], aggregates: [{ fn: 'count', asName: 'n' }] }
+              : fixedParams;
+        const addStep = { operation: createOperation(type as any, params) };
+
+        // L'utilisateur voit la table après l'ajout et double-clique une cellule de la nouvelle colonne.
+        const shown = replay(t, [addStep] as any, 1).table;
+        const newCol = shown.columns.find((c) => c.name === newColumnName);
+        expect(newCol, `colonne ${newColumnName} attendue`).toBeDefined();
+        const targetRow = shown.rows[0];
+
+        const editStep = { operation: createOperation('edit_cells', { edits: [{ rowId: targetRow.id, columnId: newCol!.id, value: 'MODIFIÉ' }] }) };
+        const after = replay(t, [addStep, editStep] as any, 2).table;
+        expect(after.rows[0].cells[newCol!.id]).toBe('MODIFIÉ');
+      });
+    }
   });
 });

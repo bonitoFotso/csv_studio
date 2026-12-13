@@ -60,10 +60,12 @@ Un test qui échoue ne se contourne jamais en le désactivant ou en assouplissan
   référence des lignes par `RowId` (`delete_rows`, `edit_cells`) ne retrouvait donc plus rien au
   rejeu suivant, sans aucune erreur (une ligne absente est ignorée). Toute opération qui **crée**
   des lignes doit leur donner un identifiant déterministe (dérivé de la clé de groupe, de l'id de
-  la ligne source…), jamais `createId()`. **À vérifier, non corrigé** : les colonnes créées
-  (`add_constant_column`, `summarize`, etc.) reçoivent elles aussi un `createId()` à chaque
-  application — une étape ultérieure qui référence une telle colonne par `ColumnId` risque le même
-  problème, sauf si un mécanisme non identifié lors de ce correctif l'empêche.
+  la ligne source…), jamais `createId()`. **Même règle pour les colonnes** : une opération qui
+  crée une colonne appelle `nextColumnId(ctx)` (`ids.ts`), jamais `createId()`. Pendant un rejeu,
+  `replay()` fournit `ctx.newColumnId` = `<id de l'étape>:c0`, `:c1`… ; hors rejeu (tests avec
+  `{} as any`), repli sur un UUID. Symptôme quand on l'oublie : impossible de modifier une
+  cellule d'une colonne ajoutée — `edit_cells` lève « Colonne introuvable » au rejeu suivant
+  (test de régression dans `editCells.test.ts`).
 - **`Math.min(...values)` / `Math.max(...values)` sur une colonne entière** : au-delà d'environ
   125 000 éléments, V8 lève `RangeError` (trop d'arguments). Utiliser une boucle (`minMax` dans
   `summarize.ts`).

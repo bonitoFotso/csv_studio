@@ -1,6 +1,6 @@
-import { createId } from '../ids.ts';
+import { nextColumnId } from '../ids.ts';
 import { applyNormalizeSteps, type NormalizeStep } from '../normalize.ts';
-import type { ColumnId, OperationDefinition, RowId, Table } from '../types.ts';
+import type { ApplyContext, ColumnId, OperationDefinition, RowId, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
 export interface NormalizeColumnsParams {
@@ -13,7 +13,7 @@ export interface NormalizeColumnsParams {
 export const normalizeColumnsDefinition: OperationDefinition<NormalizeColumnsParams> = {
   type: 'normalize_columns',
 
-  apply(table: Table, params: NormalizeColumnsParams) {
+  apply(table: Table, params: NormalizeColumnsParams, ctx?: ApplyContext) {
     const suffix = params.newColumnSuffix ?? ' (normalisé)';
     let columns = table.columns;
     let targetIdFor = new Map<ColumnId, ColumnId>(params.columnIds.map((id) => [id, id]));
@@ -21,7 +21,7 @@ export const normalizeColumnsDefinition: OperationDefinition<NormalizeColumnsPar
     if (params.mode === 'new_column') {
       const additions = params.columnIds.map((id) => {
         const source = table.columns.find((c) => c.id === id);
-        const newId = createId();
+        const newId = nextColumnId(ctx);
         return { newId, sourceId: id, name: `${source?.name ?? id}${suffix}` };
       });
       columns = [...table.columns, ...additions.map((a) => ({ id: a.newId, name: a.name, hidden: false }))];

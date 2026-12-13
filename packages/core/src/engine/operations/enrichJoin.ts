@@ -1,4 +1,4 @@
-import { createId } from '../ids.ts';
+import { nextColumnId } from '../ids.ts';
 import { aggregateValues, matchRowsExact, type AggregateFn, type KeyPair } from '../join.ts';
 import type { KeyNormalization } from '../keyNormalize.ts';
 import { resolveFuzzyMatches, type FuzzyForcedPair, type FuzzyManualDecision, type FuzzyMatchConfig } from '../fuzzyJoin.ts';
@@ -35,7 +35,13 @@ interface ResolvedTarget {
   skip: boolean;
 }
 
-function resolveCollisions(table: Table, copyColumns: CopyColumn[], collision: EnrichJoinParams['collision'], collisionText?: string) {
+function resolveCollisions(
+  table: Table,
+  copyColumns: CopyColumn[],
+  collision: EnrichJoinParams['collision'],
+  collisionText: string | undefined,
+  ctx: ApplyContext,
+) {
   const existingNames = new Set(table.columns.map((c) => c.name));
   const usedNewNames = new Set<string>();
   const newColumns: Column[] = [];
@@ -62,7 +68,7 @@ function resolveCollisions(table: Table, copyColumns: CopyColumn[], collision: E
     }
 
     usedNewNames.add(name);
-    const id = createId();
+    const id = nextColumnId(ctx);
     newColumns.push({ id, name, hidden: false });
     targets.push({ copy, targetId: id, skip: false });
   }
@@ -70,9 +76,9 @@ function resolveCollisions(table: Table, copyColumns: CopyColumn[], collision: E
   return { newColumns, targets };
 }
 
-function applyExact(table: Table, rightTable: Table, params: EnrichJoinParams) {
+function applyExact(table: Table, rightTable: Table, params: EnrichJoinParams, ctx: ApplyContext) {
   const results = matchRowsExact(table.rows, rightTable.rows, params.keyPairs);
-  const { newColumns, targets } = resolveCollisions(table, params.copyColumns, params.collision, params.collisionText);
+  const { newColumns, targets } = resolveCollisions(table, params.copyColumns, params.collision, params.collisionText, ctx);
   const columns = [...table.columns, ...newColumns];
 
   let unmatched = 0;
@@ -121,10 +127,10 @@ function applyExact(table: Table, rightTable: Table, params: EnrichJoinParams) {
   };
 }
 
-function applyFuzzy(table: Table, rightTable: Table, params: EnrichJoinParams) {
+function applyFuzzy(table: Table, rightTable: Table, params: EnrichJoinParams, ctx: ApplyContext) {
   if (!params.fuzzy) throw new Error('Configuration de rapprochement flou manquante.');
   const resolution = resolveFuzzyMatches(table.rows, rightTable.rows, params.fuzzy);
-  const { newColumns, targets } = resolveCollisions(table, params.copyColumns, params.collision, params.collisionText);
+  const { newColumns, targets } = resolveCollisions(table, params.copyColumns, params.collision, params.collisionText, ctx);
   const columns = [...table.columns, ...newColumns];
 
   let unmatched = 0;
@@ -208,7 +214,7 @@ export const enrichJoinDefinition: OperationDefinition<EnrichJoinParams> = {
 
   apply(table: Table, params: EnrichJoinParams, ctx: ApplyContext) {
     const rightTable = ctx.getTableById(params.rightTableId);
-    return params.matchStrategy === 'exact' ? applyExact(table, rightTable, params) : applyFuzzy(table, rightTable, params);
+    return params.matchStrategy === 'exact' ? applyExact(table, rightTable, params, ctx) : applyFuzzy(table, rightTable, params, ctx);
   },
 
   toPortable(params: EnrichJoinParams, tableBeforeStep: Table, ctx: ApplyContext): PortableParams {

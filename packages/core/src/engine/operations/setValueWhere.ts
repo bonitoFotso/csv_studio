@@ -1,7 +1,7 @@
-import { createId } from '../ids.ts';
+import { nextColumnId } from '../ids.ts';
 import type { ConditionGroup } from '../filterEngine.ts';
 import { evaluateGroup } from '../filterEngine.ts';
-import type { ColumnId, OperationDefinition, Table } from '../types.ts';
+import type { ApplyContext, ColumnId, OperationDefinition, Table } from '../types.ts';
 import { collectConditionColumnIds, mapConditionColumns } from './filterRows.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
@@ -24,11 +24,11 @@ export interface SetValueWhereParams {
 export const setValueWhereDefinition: OperationDefinition<SetValueWhereParams> = {
   type: 'set_value_where',
 
-  apply(table: Table, params: SetValueWhereParams) {
+  apply(table: Table, params: SetValueWhereParams, ctx?: ApplyContext) {
     let columns = table.columns;
     let targetId: ColumnId;
     if (params.target.kind === 'new') {
-      targetId = createId();
+      targetId = nextColumnId(ctx);
       columns = [...table.columns, { id: targetId, name: params.target.name, hidden: false }];
     } else {
       targetId = params.target.columnId;

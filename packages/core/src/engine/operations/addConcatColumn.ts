@@ -1,5 +1,5 @@
-import { createId } from '../ids.ts';
-import type { ColumnId, OperationDefinition, Table } from '../types.ts';
+import { nextColumnId } from '../ids.ts';
+import type { ApplyContext, ColumnId, OperationDefinition, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
 export interface AddConcatColumnParams {
@@ -11,8 +11,8 @@ export interface AddConcatColumnParams {
 export const addConcatColumnDefinition: OperationDefinition<AddConcatColumnParams> = {
   type: 'add_concat_column',
 
-  apply(table: Table, params: AddConcatColumnParams) {
-    const newId = createId();
+  apply(table: Table, params: AddConcatColumnParams, ctx?: ApplyContext) {
+    const newId = nextColumnId(ctx);
     const columns = [...table.columns, { id: newId, name: params.name, hidden: false }];
     const rows = table.rows.map((r) => ({
       ...r,

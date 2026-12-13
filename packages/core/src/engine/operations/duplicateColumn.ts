@@ -1,5 +1,5 @@
-import { createId } from '../ids.ts';
-import type { ColumnId, OperationDefinition, Table } from '../types.ts';
+import { nextColumnId } from '../ids.ts';
+import type { ApplyContext, ColumnId, OperationDefinition, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
 export interface DuplicateColumnParams {
@@ -10,10 +10,10 @@ export interface DuplicateColumnParams {
 export const duplicateColumnDefinition: OperationDefinition<DuplicateColumnParams> = {
   type: 'duplicate_column',
 
-  apply(table: Table, params: DuplicateColumnParams) {
+  apply(table: Table, params: DuplicateColumnParams, ctx?: ApplyContext) {
     const sourceIndex = table.columns.findIndex((c) => c.id === params.columnId);
     if (sourceIndex === -1) throw new Error(`Colonne introuvable: ${params.columnId}`);
-    const newId = createId();
+    const newId = nextColumnId(ctx);
     const columns = [...table.columns];
     columns.splice(sourceIndex + 1, 0, { id: newId, name: params.newName, hidden: false });
     const rows = table.rows.map((r) => ({ ...r, cells: { ...r.cells, [newId]: r.cells[params.columnId] ?? '' } }));

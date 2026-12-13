@@ -77,6 +77,14 @@ export interface ApplyContext {
   getTableById(id: string): Table;
   /** Compteur pour add_sequence_column ; seedé par step id pour être stable au rejeu. */
   sequenceCounter(seed: string, start: number, step: number): number;
+  /**
+   * Identifiant de la prochaine colonne créée par l'étape en cours, déterministe (id de l'étape +
+   * rang de création) : `replay()` rejoue tout depuis zéro, et une étape ultérieure (`edit_cells`,
+   * filtre, renommage…) référence cette colonne par `ColumnId` — un UUID aléatoire changerait à
+   * chaque rejeu. Absent hors d'un rejeu (tests unitaires, calcul ponctuel) : repli sur `createId()`
+   * via `nextColumnId(ctx)` (ids.ts).
+   */
+  newColumnId?: () => ColumnId;
 }
 
 export interface PortableParams {

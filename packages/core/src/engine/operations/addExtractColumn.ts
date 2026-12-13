@@ -1,6 +1,6 @@
-import { createId } from '../ids.ts';
+import { nextColumnId } from '../ids.ts';
 import { parseDateParts } from '../dateParse.ts';
-import type { ColumnId, OperationDefinition, Table } from '../types.ts';
+import type { ApplyContext, ColumnId, OperationDefinition, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
 export type ExtractMode = 'year' | 'first_n' | 'last_n' | 'before_sep' | 'after_sep' | 'regex_group';
@@ -61,8 +61,8 @@ function extractValue(value: string, mode: ExtractMode, arg?: string): string {
 export const addExtractColumnDefinition: OperationDefinition<AddExtractColumnParams> = {
   type: 'add_extract_column',
 
-  apply(table: Table, params: AddExtractColumnParams) {
-    const newId = createId();
+  apply(table: Table, params: AddExtractColumnParams, ctx?: ApplyContext) {
+    const newId = nextColumnId(ctx);
     const columns = [...table.columns, { id: newId, name: params.name, hidden: false }];
     const rows = table.rows.map((r) => ({
       ...r,

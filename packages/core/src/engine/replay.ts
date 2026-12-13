@@ -1,4 +1,5 @@
 import { getOperationDefinition } from './registry.ts';
+import { stepColumnIdFactory } from './ids.ts';
 import type { ApplyContext, OperationReport, PipelineStep, Table } from './types.ts';
 
 export interface ReplayResult {
@@ -45,7 +46,7 @@ export function computeStepTableStates(sourceTable: Table, steps: PipelineStep[]
   for (const step of steps) {
     if (step.operation.enabled) {
       const def = getOperationDefinition(step.operation.type);
-      table = def.apply(table, step.operation.params, ctx).table;
+      table = def.apply(table, step.operation.params, { ...ctx, newColumnId: stepColumnIdFactory(step.operation.id) }).table;
     }
     states.push(table);
   }
@@ -72,7 +73,7 @@ export function replay(sourceTable: Table, steps: PipelineStep[], cursor: number
       continue;
     }
     const def = getOperationDefinition(step.operation.type);
-    const { table: nextTable, report } = def.apply(table, step.operation.params, ctx);
+    const { table: nextTable, report } = def.apply(table, step.operation.params, { ...ctx, newColumnId: stepColumnIdFactory(step.operation.id) });
     table = nextTable;
     reportsByIndex.set(i, report);
     options.onStepProgress?.(i + 1, limit);

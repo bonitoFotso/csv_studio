@@ -1,5 +1,5 @@
-import { createId } from '../ids.ts';
-import type { ColumnId, OperationDefinition, Row, Table } from '../types.ts';
+import { nextColumnId } from '../ids.ts';
+import type { ApplyContext, ColumnId, OperationDefinition, Row, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
 // Arbre d'expression restreint : pas d'eval() de texte libre (risque d'injection),
@@ -78,8 +78,8 @@ function nodeFromPortable(node: any, nameToId: Record<string, ColumnId>): ExprNo
 export const addExpressionColumnDefinition: OperationDefinition<AddExpressionColumnParams> = {
   type: 'add_expression_column',
 
-  apply(table: Table, params: AddExpressionColumnParams) {
-    const newId = createId();
+  apply(table: Table, params: AddExpressionColumnParams, ctx?: ApplyContext) {
+    const newId = nextColumnId(ctx);
     const columns = [...table.columns, { id: newId, name: params.name, hidden: false }];
     const rows = table.rows.map((r) => ({ ...r, cells: { ...r.cells, [newId]: evaluateNode(params.expression, r) } }));
     return {
