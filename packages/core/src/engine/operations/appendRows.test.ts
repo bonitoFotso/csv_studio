@@ -94,4 +94,24 @@ describe('append_rows', () => {
     const portable = def.toPortable(params, table, makeContext(source));
     expect(() => def.rebind(portable.params, { nom: getColumnId(table, 'nom') })).toThrow(/secondaire/);
   });
+  it('identifiants de ligne déterministes : deux applications donnent les mêmes RowId (stables au rejeu)', () => {
+    const table = createTableFromRows('candidats', ['nom'], [{ nom: 'Fotso' }]);
+    const source = createTableFromRows('nouveaux', ['nom'], [{ nom: 'Kamga' }, { nom: 'Ngo' }]);
+    const def = getOperationDefinition('append_rows');
+    const params: AppendRowsParams = { sourceTableId: source.id, columnMapping: [{ targetColumnId: getColumnId(table, 'nom'), sourceColumnId: getColumnId(source, 'nom') }] };
+    const first = def.apply(table, params, makeContext(source)).table.rows.map((r) => r.id);
+    const second = def.apply(table, params, makeContext(source)).table.rows.map((r) => r.id);
+    expect(second).toEqual(first);
+    expect(new Set(first).size).toBe(3);
+  });
+
+  it('le même fichier ajouté deux fois ne produit jamais deux lignes de même RowId', () => {
+    const table = createTableFromRows('candidats', ['nom'], [{ nom: 'Fotso' }]);
+    const source = createTableFromRows('nouveaux', ['nom'], [{ nom: 'Kamga' }]);
+    const def = getOperationDefinition('append_rows');
+    const params: AppendRowsParams = { sourceTableId: source.id, columnMapping: [{ targetColumnId: getColumnId(table, 'nom'), sourceColumnId: getColumnId(source, 'nom') }] };
+    const once = def.apply(table, params, makeContext(source)).table;
+    const twice = def.apply(once, params, makeContext(source)).table;
+    expect(new Set(twice.rows.map((r) => r.id)).size).toBe(3);
+  });
 });

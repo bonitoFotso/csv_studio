@@ -46,6 +46,7 @@ export type OperationType =
   | 'summarize'
   | 'sort_rows'
   | 'edit_cells'
+  | 'delete_rows'
   | 'balanced_random_assign';
 
 export interface Operation<P = unknown> {

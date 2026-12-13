@@ -1,4 +1,3 @@
-import { createId } from '../ids.ts';
 import type { ApplyContext, ColumnId, OperationDefinition, PortableParams, RebindContext, Row, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
@@ -27,11 +26,21 @@ export const appendRowsDefinition: OperationDefinition<AppendRowsParams> = {
   apply(table: Table, params: AppendRowsParams, ctx: ApplyContext) {
     const sourceTable = ctx.getTableById(params.sourceTableId);
 
+    // Identifiants déterministes (dérivés de l'identifiant stable de la ligne du fichier source),
+    // jamais `createId()` : `replay()` rejoue tout le pipeline à chaque modification, et une étape
+    // posée après celle-ci (`delete_rows`, `edit_cells`) référence ses lignes par `RowId` — un
+    // identifiant aléatoire changerait à chaque rejeu et ces lignes deviendraient introuvables.
+    // Suffixe `#n` si le même fichier est ajouté plusieurs fois dans le même pipeline.
+    const usedIds = new Set(table.rows.map((r) => r.id));
     const newRows: Row[] = sourceTable.rows.map((sourceRow) => {
       const cells: Record<string, string> = {};
       for (const col of table.columns) cells[col.id] = '';
       for (const m of params.columnMapping) cells[m.targetColumnId] = sourceRow.cells[m.sourceColumnId] ?? '';
-      return { id: createId(), cells };
+      const baseId = `app:${params.sourceTableId}:${sourceRow.id}`;
+      let id = baseId;
+      for (let n = 2; usedIds.has(id); n++) id = `${baseId}#${n}`;
+      usedIds.add(id);
+      return { id, cells };
     });
 
     return {

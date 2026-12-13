@@ -7,6 +7,7 @@ import { addExtractColumnDefinition } from './addExtractColumn.ts';
 import { addSequenceColumnDefinition } from './addSequenceColumn.ts';
 import { balancedRandomAssignDefinition } from './balancedRandomAssign.ts';
 import { deduplicateDefinition } from './deduplicate.ts';
+import { deleteRowsDefinition } from './deleteRows.ts';
 import { dropColumnsDefinition } from './dropColumns.ts';
 import { editCellsDefinition } from './editCells.ts';
 import { enrichJoinDefinition } from './enrichJoin.ts';
@@ -45,5 +46,6 @@ export function registerAllOperations(): void {
   registerOperation(summarizeDefinition);
   registerOperation(sortRowsDefinition);
   registerOperation(editCellsDefinition);
+  registerOperation(deleteRowsDefinition);
   registerOperation(balancedRandomAssignDefinition);
 }
