@@ -219,6 +219,25 @@ que de sauter la phase, le protocole stdio de MCP étant simple (un message JSON
   `apps/web`, le contrat n'est pas identique à `profile_csv` (échantillon anonymisé en plus, pas de
   `topValues`).
 
+## Onglets liés (`apps/web/src/lib/linkedTables.ts`)
+
+Le second fichier d'un `enrich_join`/`append_rows` peut venir d'un onglet ouvert (tous projets),
+en copie figée ou en lien vivant (`WorkspaceEntry.linkedTables`, par `Table.id` de la copie
+stockée dans `auxiliaryTables`). **Aucune modification du moteur** : avant le rejeu,
+`buildReplayJob` construit récursivement la tâche (onglet + onglets suivis), le Worker
+(`runReplayJob`) recalcule chaque onglet lié puis remplace la copie stockée par ce résultat sous le
+même `id`. Points à retenir :
+- La copie stockée reste la source de vérité de repli (onglet fermé, cycle) et sert aux recettes ;
+  utiliser `active.auxiliaryTables` (tables effectives, liens résolus) et jamais
+  `entry.auxiliaryTables` pour la traçabilité PDF ou une recette — la copie peut être périmée.
+- Le cache de rejeu de `useActiveTable` est indexé par `refsKey(dependencyRefs(...))` : il couvre
+  l'onglet **et** tous les onglets qu'il suit, sinon un lien vivant ne se recalculerait pas quand
+  l'onglet lié change. Ne pas remettre `[entry]` comme dépendance de l'effet.
+- Un lien vivant repose sur des `ColumnId`/`RowId` de l'onglet lié stables au rejeu : c'est ce
+  qu'assurent `nextColumnId(ctx)` et les `RowId` déterministes (voir « Pièges déjà rencontrés »).
+- Champ `linkedTables` non indexé dans Dexie : pas de nouvelle version de schéma, `?? {}` à
+  l'hydratation pour les onglets enregistrés avant.
+
 ## Anonymisation et export « profil pour un assistant » (`packages/core/src/engine/`)
 
 - `anonymize.ts` : `anonymizeValue(value, detectedType)` — jamais le contenu réel, seulement sa
@@ -245,7 +264,7 @@ packages/core/src/engine/operations/  une opération = un fichier
 packages/core/src/csv.ts, report.ts   parsing CSV et texte de rapport, sans DOM
 apps/web/src/worker/           protocole + client + Worker (replay, doublons, rapprochement tournent ici)
 apps/web/src/pdf/              export PDF (géométrie, polices, traçabilité, rendu react-pdf)
-apps/web/src/components/       UI React, un dossier par fonctionnalité (columns/, filters/, join/, duplicates/, recipes/, append/, summarize/, report/)
+apps/web/src/components/       UI React, un dossier par fonctionnalité (columns/, filters/, join/, duplicates/, recipes/, append/, summarize/, report/, charts/, rows/, tables/)
 apps/web/src/state/workspace.tsx  état global (React context + reducer), persistance Dexie débouncée/différentielle
 apps/web/src/state/persistWorkspace.ts  logique pure de synchronisation Dexie (testée), extraite de workspace.tsx
 apps/web/src/persistence/db.ts    schéma Dexie
