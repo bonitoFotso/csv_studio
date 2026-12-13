@@ -3,7 +3,10 @@ import type { DedupMode, DuplicateGroup } from '@csv-studio/core/engine/dedupe.t
 import type { KeyPair, MatchResult } from '@csv-studio/core/engine/join.ts';
 import type { FuzzyMatchConfig, FuzzyResolution } from '@csv-studio/core/engine/fuzzyJoin.ts';
 import type { ReplayOptions, ReplayResult } from '@csv-studio/core/engine/replay.ts';
-import type { ColumnId, PipelineStep, Row, Table } from '@csv-studio/core/engine/types.ts';
+import type { DetectedType } from '@csv-studio/core/engine/profile.ts';
+import type { ComputedReport } from '@csv-studio/core/engine/reportSpecCompute.ts';
+import type { ReportSpec } from '@csv-studio/core/engine/reportSpec.ts';
+import type { ColumnId, ColumnMapping, PipelineStep, Row, Table } from '@csv-studio/core/engine/types.ts';
 import type { WorkerRequest, WorkerResponse } from './protocol.ts';
 
 let worker: Worker | null = null;
@@ -93,5 +96,14 @@ export const workerClient = {
     onProgress?: (done: number, total: number) => void,
   ): WorkerCall<FuzzyResolution> {
     return callWorker({ kind: 'matchFuzzy', leftRows, rightRows, config }, onProgress);
+  },
+
+  /** Type détecté de chaque colonne (profil complet calculé dans le Worker, seul le type revient). */
+  detectColumnTypes(table: Table): WorkerCall<Record<ColumnId, DetectedType>> {
+    return callWorker({ kind: 'detectTypes', table });
+  },
+
+  computeReport(spec: ReportSpec, table: Table, mapping: ColumnMapping): WorkerCall<ComputedReport> {
+    return callWorker({ kind: 'computeReport', spec, table, mapping });
   },
 };

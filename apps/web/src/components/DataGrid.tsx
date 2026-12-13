@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox.tsx';
 import { cn } from '@/lib/utils.ts';
 
 const ROW_HEIGHT = 28;
-const LEADING_COLUMNS = 2; // numéro de ligne + case à cocher, avant les colonnes réelles
+const LEADING_COLUMNS = 3; // case à cocher de ligne + numéro de ligne + case à cocher de colonne, avant les colonnes réelles
 
 function Cell({ value }: { value: string }) {
   if (value === '') {
@@ -73,9 +73,22 @@ export interface DataGridProps {
   onToggleAllColumns: (ids: ColumnId[], select: boolean) => void;
   onReorderVisibleColumns: (newVisibleOrder: ColumnId[]) => void;
   onEditCell: (rowId: RowId, columnId: ColumnId, value: string) => void;
+  selectedRowIds: Set<RowId>;
+  onToggleRow: (id: RowId) => void;
+  onToggleAllRows: (ids: RowId[], select: boolean) => void;
 }
 
-export function DataGrid({ table, selectedColumnIds, onToggleColumn, onToggleAllColumns, onReorderVisibleColumns, onEditCell }: DataGridProps) {
+export function DataGrid({
+  table,
+  selectedColumnIds,
+  onToggleColumn,
+  onToggleAllColumns,
+  onReorderVisibleColumns,
+  onEditCell,
+  selectedRowIds,
+  onToggleRow,
+  onToggleAllRows,
+}: DataGridProps) {
   const [editingCell, setEditingCell] = React.useState<{ rowId: RowId; columnId: ColumnId } | null>(null);
   const visibleColumns = React.useMemo(() => table.columns.filter((c) => !c.hidden), [table.columns]);
   const [dragOverId, setDragOverId] = React.useState<ColumnId | null>(null);
@@ -84,7 +97,8 @@ export function DataGrid({ table, selectedColumnIds, onToggleColumn, onToggleAll
   const columnDefs = React.useMemo<ColumnDef<Row>[]>(
     () => [
       { id: '__row_number', header: '', size: 40 },
-      { id: '__select', header: '', size: 32 },
+      { id: '__select_row', header: '', size: 32 },
+      { id: '__select_column', header: '', size: 32 },
       ...visibleColumns.map(
         (col): ColumnDef<Row> => ({
           id: col.id,
@@ -136,6 +150,12 @@ export function DataGrid({ table, selectedColumnIds, onToggleColumn, onToggleAll
   const paddingBottom = virtualRows.length > 0 ? totalSize - virtualRows[virtualRows.length - 1].end : 0;
 
   const allVisibleSelected = visibleColumns.length > 0 && visibleColumns.every((c) => selectedColumnIds.has(c.id));
+  // Mémoïsé : la grille se re-rend à chaque défilement (virtualisation), inutile de reparcourir
+  // toutes les lignes tant que ni la table ni la sélection n'ont changé.
+  const allRowsSelected = React.useMemo(
+    () => table.rows.length > 0 && table.rows.every((r) => selectedRowIds.has(r.id)),
+    [table.rows, selectedRowIds],
+  );
 
   const handleDrop = (targetId: ColumnId) => {
     const draggedId = dragIdRef.current;
@@ -162,7 +182,18 @@ export function DataGrid({ table, selectedColumnIds, onToggleColumn, onToggleAll
                 if (header.column.id === '__row_number') {
                   return <th key={header.id} style={{ width: header.getSize() }} className="border-b border-r border-border" />;
                 }
-                if (header.column.id === '__select') {
+                if (header.column.id === '__select_row') {
+                  return (
+                    <th key={header.id} style={{ width: header.getSize() }} className="border-b border-r border-border px-1.5">
+                      <Checkbox
+                        checked={allRowsSelected}
+                        onChange={() => onToggleAllRows(table.rows.map((r) => r.id), !allRowsSelected)}
+                        aria-label="Sélectionner toutes les lignes"
+                      />
+                    </th>
+                  );
+                }
+                if (header.column.id === '__select_column') {
                   return (
                     <th key={header.id} style={{ width: header.getSize() }} className="border-b border-r border-border px-1.5">
                       <Checkbox
@@ -225,8 +256,12 @@ export function DataGrid({ table, selectedColumnIds, onToggleColumn, onToggleAll
             )}
             {virtualRows.map((virtualRow) => {
               const row = rowModel.rows[virtualRow.index];
+              const rowSelected = selectedRowIds.has(row.original.id);
               return (
-                <tr key={row.id} className={cn('h-[28px]', virtualRow.index % 2 === 1 && 'bg-bg/40')}>
+                <tr
+                  key={row.id}
+                  className={cn('h-[28px]', virtualRow.index % 2 === 1 && 'bg-bg/40', rowSelected && 'bg-validated-bg/40')}
+                >
                   {row.getVisibleCells().map((cell) => {
                     if (cell.column.id === '__row_number') {
                       return (
@@ -235,7 +270,18 @@ export function DataGrid({ table, selectedColumnIds, onToggleColumn, onToggleAll
                         </td>
                       );
                     }
-                    if (cell.column.id === '__select') {
+                    if (cell.column.id === '__select_row') {
+                      return (
+                        <td key={cell.id} className="border-b border-r border-border px-1.5">
+                          <Checkbox
+                            checked={rowSelected}
+                            onChange={() => onToggleRow(row.original.id)}
+                            aria-label={`Sélectionner la ligne ${virtualRow.index + 1}`}
+                          />
+                        </td>
+                      );
+                    }
+                    if (cell.column.id === '__select_column') {
                       return <td key={cell.id} className="border-b border-r border-border" />;
                     }
                     return (

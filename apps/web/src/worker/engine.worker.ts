@@ -3,6 +3,8 @@ import { replay } from '@csv-studio/core/engine/replay.ts';
 import { computeDuplicateGroups } from '@csv-studio/core/engine/dedupe.ts';
 import { matchRowsExact } from '@csv-studio/core/engine/join.ts';
 import { resolveFuzzyMatchesChunked } from '@csv-studio/core/engine/fuzzyJoin.ts';
+import { computeAllProfiles } from '@csv-studio/core/engine/profile.ts';
+import { computeReport } from '@csv-studio/core/engine/reportSpecCompute.ts';
 import { CancelledError, type CancelToken } from '@csv-studio/core/engine/asyncUtils.ts';
 import type { WorkerRequest, WorkerResponse } from './protocol.ts';
 
@@ -49,6 +51,16 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       case 'matchExact': {
         const result = matchRowsExact(msg.leftRows, msg.rightRows, msg.keyPairs);
         post({ kind: 'matchExactResult', requestId: msg.requestId, result });
+        break;
+      }
+      case 'detectTypes': {
+        const result = Object.fromEntries(computeAllProfiles(msg.table).map((p) => [p.columnId, p.detectedType]));
+        post({ kind: 'detectTypesResult', requestId: msg.requestId, result });
+        break;
+      }
+      case 'computeReport': {
+        const result = computeReport(msg.spec, msg.table, msg.mapping);
+        post({ kind: 'computeReportResult', requestId: msg.requestId, result });
         break;
       }
       case 'matchFuzzy': {

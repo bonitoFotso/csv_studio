@@ -24,6 +24,20 @@
   /* Cyan du dégradé du bouclier — décoratif (barre de chargement, indicateurs), pas encore de sens sémantique propre. */
   --color-accent-data: #06b6d4;
 
+  /* Palette catégorielle des graphiques à l'écran (ChartPreview.tsx uniquement). Le PDF
+     (apps/web/src/pdf/charts.tsx) garde volontairement sa propre palette `SERIES_COLORS`, échelonnée
+     en luminance + hachures pour rester lisible imprimée en noir et blanc (exigence du cahier des
+     charges) — l'aperçu écran et le PDF n'ont donc pas les mêmes teintes, par conception. Ordre de
+     teintes figé, validé par le skill dataviz (validate_palette.js) : bandes de luminosité,
+     plancher de chroma, séparation daltonisme et seuil vision normale, en clair comme en sombre.
+     Documentée aussi dans tokens.css (racine du dépôt) — les deux doivent rester synchronisées. */
+  --color-chart-1: #2a78d6;
+  --color-chart-2: #eb6834;
+  --color-chart-3: #1baf7a;
+  --color-chart-4: #eda100;
+  --color-chart-5: #e87ba4;
+  --color-chart-6: #008300;
+
   --color-empty-cell: #b7bfc9;
 }
 
@@ -67,6 +81,13 @@
     --color-accent-hover: #818cf8;
     --color-accent-fg: #ffffff;
     --color-accent-data: #22d3ee;
+
+    --color-chart-1: #3987e5;
+    --color-chart-2: #d95926;
+    --color-chart-3: #199e70;
+    --color-chart-4: #c98500;
+    --color-chart-5: #d55181;
+    --color-chart-6: #008300;
 
     --color-empty-cell: #4b5563;
   }

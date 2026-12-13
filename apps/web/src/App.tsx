@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Copy, Download, FileText, Filter, FolderOpen, Link2, ListPlus, Save, Sigma, Sparkles } from 'lucide-react';
+import { BarChart3, Copy, Download, FileText, Filter, FolderOpen, Link2, ListPlus, Save, Sigma, Sparkles } from 'lucide-react';
 import { addStep, createOperation, updateStepParams } from '@csv-studio/core/engine/pipeline.ts';
 import { buildAssistantProfileExport } from '@csv-studio/core/engine/assistantExport.ts';
 import type { ReorderColumnsParams } from '@csv-studio/core/engine/operations/reorderColumns.ts';
@@ -15,6 +15,7 @@ import { ColumnProfilePanel } from '@/components/ColumnProfilePanel.tsx';
 import { PipelineSidebar } from '@/components/PipelineSidebar.tsx';
 import { ExportDialog } from '@/components/ExportDialog.tsx';
 import { ColumnToolbar } from '@/components/columns/ColumnToolbar.tsx';
+import { RowToolbar } from '@/components/rows/RowToolbar.tsx';
 import { AddColumnMenu } from '@/components/columns/AddColumnMenu.tsx';
 import { FilterBuilderDialog } from '@/components/filters/FilterBuilderDialog.tsx';
 import { DuplicatesDialog } from '@/components/duplicates/DuplicatesDialog.tsx';
@@ -24,6 +25,7 @@ import { LoadRecipeDialog } from '@/components/recipes/LoadRecipeDialog.tsx';
 import { AppendRowsDialog } from '@/components/append/AppendRowsDialog.tsx';
 import { SummarizeDialog } from '@/components/summarize/SummarizeDialog.tsx';
 import { ReportExportDialog } from '@/components/report/ReportExportDialog.tsx';
+import { ChartBuilderDialog } from '@/components/charts/ChartBuilderDialog.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { TopProgressBar } from '@/components/ui/top-progress-bar.tsx';
 import { LoadingScreen } from '@/components/ui/loading-screen.tsx';
@@ -39,10 +41,12 @@ function Workspace() {
   const [joinOpen, setJoinOpen] = React.useState(false);
   const [appendOpen, setAppendOpen] = React.useState(false);
   const [summarizeOpen, setSummarizeOpen] = React.useState(false);
+  const [chartBuilderOpen, setChartBuilderOpen] = React.useState(false);
   const [reportExportOpen, setReportExportOpen] = React.useState(false);
   const [saveRecipeOpen, setSaveRecipeOpen] = React.useState(false);
   const [loadRecipeOpen, setLoadRecipeOpen] = React.useState(false);
   const [selectedColumnIds, setSelectedColumnIds] = React.useState<Set<string>>(new Set());
+  const [selectedRowIds, setSelectedRowIds] = React.useState<Set<RowId>>(new Set());
   const [profileCopied, setProfileCopied] = React.useState(false);
 
   // `activeId` (synchrone) décide de l'écran affiché ; `active` (résultat du rejeu, calculé
@@ -53,6 +57,7 @@ function Workspace() {
 
   React.useEffect(() => {
     setSelectedColumnIds(new Set());
+    setSelectedRowIds(new Set());
   }, [active?.entry.id]);
 
   // Changer de projet ne doit jamais laisser l'écran d'import d'un projet précédent affiché
@@ -114,6 +119,10 @@ function Workspace() {
                   <Sigma size={14} />
                   Résumer
                 </Button>
+                <Button size="sm" variant="outline" onClick={() => setChartBuilderOpen(true)}>
+                  <BarChart3 size={14} />
+                  Graphique
+                </Button>
                 <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}>
                   <Download size={14} />
                   Exporter
@@ -159,6 +168,18 @@ function Workspace() {
               />
             </div>
 
+            {selectedRowIds.size > 0 && (
+              <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
+                <RowToolbar
+                  entryId={active.entry.id}
+                  table={active.displayTable}
+                  pipeline={active.entry.pipeline}
+                  selectedRowIds={selectedRowIds}
+                  onClearSelection={() => setSelectedRowIds(new Set())}
+                />
+              </div>
+            )}
+
             <div className="grid flex-1 grid-cols-[220px_1fr_280px] overflow-hidden">
               <div className="overflow-hidden border-r border-border">
                 <PipelineSidebar
@@ -196,6 +217,25 @@ function Workspace() {
                     setPipeline(active.entry.id, addStep(active.entry.pipeline, operation));
                   }}
                   onEditCell={editCell}
+                  selectedRowIds={selectedRowIds}
+                  onToggleRow={(id) =>
+                    setSelectedRowIds((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(id)) next.delete(id);
+                      else next.add(id);
+                      return next;
+                    })
+                  }
+                  onToggleAllRows={(ids, select) =>
+                    setSelectedRowIds((prev) => {
+                      const next = new Set(prev);
+                      for (const id of ids) {
+                        if (select) next.add(id);
+                        else next.delete(id);
+                      }
+                      return next;
+                    })
+                  }
                 />
               </div>
               <div className="overflow-hidden border-l border-border">
@@ -247,6 +287,13 @@ function Workspace() {
               reportsByIndex={active.reportsByIndex}
               open={reportExportOpen}
               onOpenChange={setReportExportOpen}
+            />
+            <ChartBuilderDialog
+              entry={active.entry}
+              displayTable={active.displayTable}
+              reportsByIndex={active.reportsByIndex}
+              open={chartBuilderOpen}
+              onOpenChange={setChartBuilderOpen}
             />
           </>
         )
