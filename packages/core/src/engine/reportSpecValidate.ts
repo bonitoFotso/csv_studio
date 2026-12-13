@@ -1,4 +1,4 @@
-import type { AggFn } from './operations/summarize.ts';
+import { MAX_FILLED_BINS, type AggFn } from './operations/summarize.ts';
 import type { DatePeriod } from './dateParse.ts';
 import { REPORT_SPEC_FORMAT_VERSION } from './reportSpec.ts';
 import type {
@@ -66,10 +66,12 @@ function validateBinning(binning: unknown, path: string, c: Collector): void {
     return;
   }
   if (binning.kind === 'fixed_width') {
-    if (typeof binning.width !== 'number' || binning.width <= 0) c.err(`${path}.width`, 'doit être un nombre strictement positif');
-    if (binning.start !== undefined && typeof binning.start !== 'number') c.err(`${path}.start`, 'doit être un nombre si présent');
+    if (typeof binning.width !== 'number' || !Number.isFinite(binning.width) || binning.width <= 0) c.err(`${path}.width`, 'doit être un nombre fini strictement positif');
+    if (binning.start !== undefined && (typeof binning.start !== 'number' || !Number.isFinite(binning.start))) c.err(`${path}.start`, 'doit être un nombre fini si présent');
   } else if (binning.kind === 'fixed_count') {
-    if (typeof binning.count !== 'number' || binning.count <= 0) c.err(`${path}.count`, 'doit être un nombre strictement positif');
+    if (typeof binning.count !== 'number' || !Number.isFinite(binning.count) || binning.count <= 0 || binning.count > MAX_FILLED_BINS) {
+      c.err(`${path}.count`, `doit être un nombre strictement positif, au plus ${MAX_FILLED_BINS}`);
+    }
   } else if (binning.kind === 'explicit_boundaries') {
     if (!Array.isArray(binning.boundaries) || binning.boundaries.length < 2 || !binning.boundaries.every((b) => typeof b === 'number')) {
       c.err(`${path}.boundaries`, 'doit être un tableau d\'au moins deux nombres');

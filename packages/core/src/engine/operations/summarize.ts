@@ -1,8 +1,8 @@
-import { createId } from '../ids.ts';
+import { nextColumnId } from '../ids.ts';
 import { normalizeKeyValue, type KeyNormalization } from '../keyNormalize.ts';
 import { formatComputedNumber, parseTolerantNumber } from '../numberParse.ts';
 import { datePeriodStart, formatDatePeriodLabel, nextDatePeriodStart, parseDateParts, type DatePeriod } from '../dateParse.ts';
-import type { Column, ColumnId, OperationDefinition, PortableParams, Row, Table } from '../types.ts';
+import type { ApplyContext, Column, ColumnId, OperationDefinition, PortableParams, Row, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
 export type BinningMode =
@@ -41,11 +41,54 @@ interface BinDef {
   test: (n: number) => boolean;
 }
 
+interface BinSet {
+  bins: BinDef[];
+  find: (n: number) => BinDef | undefined;
+}
+
 function formatBinBound(n: number): string {
   return formatComputedNumber(n);
 }
 
-function computeBins(values: number[], mode: Exclude<BinningMode, { kind: 'date_period' }>): BinDef[] {
+/**
+ * Plafond commun du nombre de tranches/périodes comblées (y compris vides) pour un regroupement.
+ * Au-delà, on ne garde que les tranches/périodes réellement observées dans la donnée (largeur fixe,
+ * dates) ou on refuse explicitement (nombre de tranches demandé).
+ */
+export const MAX_FILLED_BINS = 1000;
+
+/**
+ * Repli de `fixed_width` au-delà de `MAX_FILLED_BINS` : une tranche par indice observé, dans
+ * l'ordre croissant. Mêmes bornes et même convention que le cas normal (intervalle semi-ouvert
+ * [lo, hi), la dernière tranche inclut la valeur max quand elle tombe pile sur une borne).
+ */
+function observedFixedWidthBins(values: number[], start: number, width: number, dataMax: number): BinSet {
+  const indexOf = (n: number) => {
+    let i = Math.floor((n - start) / width);
+    if (i > 0 && n === dataMax && start + i * width === n) i -= 1;
+    return i;
+  };
+  const indexes = new Set<number>();
+  for (const v of values) {
+    const i = indexOf(v);
+    if (i >= 0) indexes.add(i);
+  }
+  const byIndex = new Map<number, BinDef>();
+  for (const i of [...indexes].sort((a, b) => a - b)) {
+    const lo = start + i * width;
+    byIndex.set(i, { label: `${formatBinBound(lo)}–${formatBinBound(lo + width)}`, test: (n) => n >= start && indexOf(n) === i });
+  }
+  // Recherche par indice (O(1)) : ici le nombre de tranches peut atteindre le nombre de lignes,
+  // un `find()` linéaire par ligne deviendrait quadratique.
+  return { bins: [...byIndex.values()], find: (n) => (n >= start ? byIndex.get(indexOf(n)) : undefined) };
+}
+
+/** Tranches en nombre borné (≤ MAX_FILLED_BINS) : une recherche linéaire suffit. */
+function linearBinSet(bins: BinDef[]): BinSet {
+  return { bins, find: (n) => bins.find((b) => b.test(n)) };
+}
+
+function computeBins(values: number[], mode: Exclude<BinningMode, { kind: 'date_period' }>): BinSet {
   if (mode.kind === 'explicit_boundaries') {
     const b = mode.boundaries;
     const bins: BinDef[] = [];
@@ -58,16 +101,23 @@ function computeBins(values: number[], mode: Exclude<BinningMode, { kind: 'date_
         test: isLast ? (n) => n >= lo && n <= hi : (n) => n >= lo && n < hi,
       });
     }
-    return bins;
+    return linearBinSet(bins);
   }
 
-  if (values.length === 0) return [];
+  if (values.length === 0) return linearBinSet([]);
   const { min: dataMin, max: dataMax } = minMax(values);
 
   if (mode.kind === 'fixed_width') {
     const width = mode.width;
+    const start = mode.start ?? dataMin;
+    if (!Number.isFinite(start) || !Number.isFinite(width) || width <= 0) {
+      throw new Error(`Tranches de largeur fixe invalides (largeur ${width}, départ ${start}) : la largeur doit être un nombre fini strictement positif et le départ un nombre fini.`);
+    }
+    // Même garde-fou que pour les périodes de date : une largeur minuscule sur une grande plage
+    // (ou une valeur aberrante) produirait des centaines de milliers de tranches vides.
+    if ((dataMax - start) / width >= MAX_FILLED_BINS) return observedFixedWidthBins(values, start, width, dataMax);
     const bins: BinDef[] = [];
-    let cursor = mode.start ?? dataMin;
+    let cursor = start;
     for (;;) {
       // `lo`/`hi` doivent être des bindings frais à chaque itération : les closures `test`
       // capturent la variable, pas sa valeur — les réutiliser à travers les tours de boucle
@@ -79,11 +129,14 @@ function computeBins(values: number[], mode: Exclude<BinningMode, { kind: 'date_
       if (isLast) break;
       cursor = hi;
     }
-    return bins;
+    return linearBinSet(bins);
   }
 
   // fixed_count
   const count = Math.max(1, Math.floor(mode.count));
+  if (!Number.isFinite(count) || count > MAX_FILLED_BINS) {
+    throw new Error(`Nombre de tranches trop élevé (${mode.count}) : au plus ${MAX_FILLED_BINS}.`);
+  }
   const span = dataMax - dataMin;
   const width = span === 0 ? 1 : span / count;
   const bins: BinDef[] = [];
@@ -93,13 +146,13 @@ function computeBins(values: number[], mode: Exclude<BinningMode, { kind: 'date_
     const hi = isLast ? dataMax : dataMin + (i + 1) * width;
     bins.push({ label: `${formatBinBound(lo)}–${formatBinBound(hi)}`, test: isLast ? (n) => n >= lo && n <= hi : (n) => n >= lo && n < hi });
   }
-  return bins;
+  return linearBinSet(bins);
 }
 
-function binLabelFor(rawValue: string, bins: BinDef[]): string {
+function binLabelFor(rawValue: string, bins: BinSet): string {
   const n = parseTolerantNumber(rawValue);
   if (n === null) return '(non numérique)';
-  const bin = bins.find((b) => b.test(n));
+  const bin = bins.find(n);
   return bin ? bin.label : 'hors plage';
 }
 
@@ -122,7 +175,7 @@ function minMax(values: number[]): { min: number; max: number } {
  * cartésien des autres colonnes de regroupement. On garde alors uniquement les périodes observées,
  * toujours dans l'ordre chronologique.
  */
-export const MAX_FILLED_DATE_PERIODS = 1000;
+export const MAX_FILLED_DATE_PERIODS = MAX_FILLED_BINS;
 
 /** Étiquette par début de période (UTC ms), dans l'ordre chronologique d'insertion. */
 type DateBins = Map<number, string>;
@@ -209,8 +262,12 @@ function cartesian(lists: string[][]): string[][] {
 }
 
 /** Calcule la table de synthèse (regroupement + agrégats + binning). Exporté pour être réutilisé tel quel par les blocs `chart`/`table` d'un ReportSpec — une seule implémentation de l'agrégation dans tout le projet. */
-export function computeSummarizeTable(table: Table, params: SummarizeParams): { columns: Column[]; rows: Row[]; groupCount: number } {
-  const binsByColumn = new Map<ColumnId, BinDef[]>();
+export function computeSummarizeTable(
+  table: Table,
+  params: SummarizeParams,
+  ctx?: ApplyContext,
+): { columns: Column[]; rows: Row[]; groupCount: number } {
+  const binsByColumn = new Map<ColumnId, BinSet>();
   const dateBinsByColumn = new Map<ColumnId, DateBins>();
   for (const g of params.groupBy) {
     if (!g.binning) continue;
@@ -266,7 +323,7 @@ export function computeSummarizeTable(table: Table, params: SummarizeParams): { 
     const binLabelLists = binnedIndices.map((i) => {
       const g = params.groupBy[i];
       if (g.binning?.kind === 'date_period') return [...(dateBinsByColumn.get(g.columnId)?.values() ?? [])];
-      return (binsByColumn.get(g.columnId) ?? []).map((b) => b.label);
+      return (binsByColumn.get(g.columnId)?.bins ?? []).map((b) => b.label);
     });
     const combos = cartesian(binLabelLists);
 
@@ -292,8 +349,8 @@ export function computeSummarizeTable(table: Table, params: SummarizeParams): { 
   }
 
   const outputColumns: Column[] = [
-    ...params.groupBy.map((g) => ({ id: createId(), name: columnName(table, g.columnId), hidden: false })),
-    ...params.aggregates.map((a) => ({ id: createId(), name: a.asName, hidden: false })),
+    ...params.groupBy.map((g) => ({ id: nextColumnId(ctx), name: columnName(table, g.columnId), hidden: false })),
+    ...params.aggregates.map((a) => ({ id: nextColumnId(ctx), name: a.asName, hidden: false })),
   ];
 
   const outputRows: Row[] = finalKeyOrder.map((key) => {
@@ -338,8 +395,8 @@ export interface PortableSummarizeParams {
 export const summarizeDefinition: OperationDefinition<SummarizeParams> = {
   type: 'summarize',
 
-  apply(table: Table, params: SummarizeParams) {
-    const { columns, rows, groupCount } = computeSummarizeTable(table, params);
+  apply(table: Table, params: SummarizeParams, ctx?: ApplyContext) {
+    const { columns, rows, groupCount } = computeSummarizeTable(table, params, ctx);
     return {
       table: { ...table, columns, rows },
       report: makeReport({

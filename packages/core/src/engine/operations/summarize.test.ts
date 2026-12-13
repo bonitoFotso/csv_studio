@@ -393,6 +393,29 @@ describe('summarize — robustesse', () => {
     expect(cellsByGroupCol(out, 'n')).toEqual(['1', '1', '1']);
   });
 
+  it('largeur fixe minuscule sur une grande plage : seules les tranches observées, dans l\'ordre, sans explosion', () => {
+    const table = createTableFromRows('t', ['v'], [{ v: '1000000' }, { v: '0' }, { v: '0,5' }, { v: '500000' }]);
+    const def = getOperationDefinition('summarize');
+    const params: SummarizeParams = {
+      groupBy: [{ columnId: getColumnId(table, 'v'), normalization: 'none', binning: { kind: 'fixed_width', width: 1 } }],
+      aggregates: [{ fn: 'count', asName: 'n' }],
+    };
+    const { table: out } = def.apply(table, params, {} as any);
+    expect(cellsByGroupCol(out, 'v')).toEqual(['0–1', '500000–500001', '999999–1000000']);
+    // 0 et 0,5 tombent dans la même tranche ; le max (pile sur une borne) va dans la dernière, comme en mode normal.
+    expect(cellsByGroupCol(out, 'n')).toEqual(['2', '1', '1']);
+  });
+
+  it('nombre de tranches au-delà du plafond : refus explicite plutôt que des millions de groupes', () => {
+    const table = createTableFromRows('t', ['v'], [{ v: '1' }, { v: '2' }]);
+    const def = getOperationDefinition('summarize');
+    const params: SummarizeParams = {
+      groupBy: [{ columnId: getColumnId(table, 'v'), normalization: 'none', binning: { kind: 'fixed_count', count: 1_000_000 } }],
+      aggregates: [{ fn: 'count', asName: 'n' }],
+    };
+    expect(() => def.apply(table, params, {} as any)).toThrow(/au plus 1000/);
+  });
+
   it('min/max/tranches sur plusieurs centaines de milliers de valeurs sans RangeError', () => {
     const rows = Array.from({ length: 200_000 }, (_, i) => ({ g: 'a', v: String(i) }));
     const table = createTableFromRows('t', ['g', 'v'], rows);

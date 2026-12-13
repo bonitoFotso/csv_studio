@@ -242,6 +242,27 @@ describe('validateReportSpec — blocs', () => {
     if (!result.ok) expect(result.errors.some((e) => e.path === 'blocks[0].summarize.groupBy[0].binning.boundaries')).toBe(true);
   });
 
+  it('chart : binning fixed_count au-delà du plafond', () => {
+    const result = validateReportSpec(
+      baseSpec({
+        blocks: [
+          {
+            type: 'chart',
+            chartType: 'histogram',
+            summarize: {
+              groupBy: [{ column: 'note', normalization: 'raw', binning: { kind: 'fixed_count', count: 5000 } }],
+              aggregates: [{ fn: 'count', asName: 'n' }],
+            },
+            x: 'note',
+            series: [{ column: 'n' }],
+          },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.some((e) => e.path === 'blocks[0].summarize.groupBy[0].binning.count')).toBe(true);
+  });
+
   it('chart : binning date_period valide', () => {
     const result = validateReportSpec(
       baseSpec({
