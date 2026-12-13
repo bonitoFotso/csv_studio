@@ -128,10 +128,18 @@ Types de bloc (champ "type") :
 - "text" : { "content": "…" }
 - "kpi_row" : { "items": [{ "label": "…", "agg": { "fn": "count"|"countDistinct"|"countNonEmpty"|"sum"|"avg"|"min"|"max"|"median"|"first"|"concat", "column": "…" (absent pour "count") } }] }
 - "chart" : { "chartType": "bar"|"bar_stacked"|"line"|"pie"|"donut"|"histogram", "title": "…",
-  "summarize": { "groupBy": [{ "column": "…", "normalization": "raw"|"text"|"date", "binning": {...} (optionnel, histogramme) }],
+  "summarize": { "groupBy": [{ "column": "…", "normalization": "raw"|"text"|"date", "binning": {...} (optionnel) }],
   "aggregates": [{ "fn": "…", "column": "…", "asName": "…" }] }, "x": "…", "series": [{ "column": "…", "label": "…" }] }
 - "table" : { "title": "…", "columns": ["…"], "filter": { "kind": "group", "operator": "and"|"or", "conditions": [{ "kind": "condition", "columnId": "…", "operator": "eq"|"is_empty"|…, "value": "…" }] }, "maxRows": 50 }
 - "page_break" : {}
+
+"binning" (optionnel, dans un "groupBy") :
+- { "kind": "fixed_width", "width": 10, "start": 0 (optionnel) } — tranches numériques de largeur fixe
+- { "kind": "fixed_count", "count": 4 } — N tranches numériques égales entre le min et le max
+- { "kind": "explicit_boundaries", "boundaries": [0, 10, 12, 20] } — bornes numériques explicites
+- { "kind": "date_period", "period": "day"|"week"|"month"|"quarter"|"year" } — regroupe une colonne
+  de dates (JJ/MM/AAAA ou AAAA-MM-JJ, séparateurs / - .) par période ; les périodes sans donnée
+  entre la première et la dernière date apparaissent à zéro.
 
 Toute colonne référencée (y compris dans "summarize"/"filter") doit être un nom présent dans
 "expectedColumns". "normalization": "raw" = comparaison brute (pas de transformation).`;

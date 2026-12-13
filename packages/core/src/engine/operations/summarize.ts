@@ -1,13 +1,17 @@
 import { createId } from '../ids.ts';
 import { normalizeKeyValue, type KeyNormalization } from '../keyNormalize.ts';
 import { formatComputedNumber, parseTolerantNumber } from '../numberParse.ts';
+import { datePeriodStart, formatDatePeriodLabel, nextDatePeriodStart, parseDateParts, type DatePeriod } from '../dateParse.ts';
 import type { Column, ColumnId, OperationDefinition, PortableParams, Row, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
 export type BinningMode =
   | { kind: 'fixed_width'; width: number; start?: number }
   | { kind: 'fixed_count'; count: number }
-  | { kind: 'explicit_boundaries'; boundaries: number[] };
+  | { kind: 'explicit_boundaries'; boundaries: number[] }
+  /** Regroupe une colonne de dates par période plutôt que par date exacte — sans ça, une colonne de
+   * dates ne peut être groupée que jour par jour (souvent des centaines de groupes à un par ligne). */
+  | { kind: 'date_period'; period: DatePeriod };
 
 export interface GroupByColumn {
   columnId: ColumnId;
@@ -41,7 +45,7 @@ function formatBinBound(n: number): string {
   return formatComputedNumber(n);
 }
 
-function computeBins(values: number[], mode: BinningMode): BinDef[] {
+function computeBins(values: number[], mode: Exclude<BinningMode, { kind: 'date_period' }>): BinDef[] {
   if (mode.kind === 'explicit_boundaries') {
     const b = mode.boundaries;
     const bins: BinDef[] = [];
@@ -58,8 +62,7 @@ function computeBins(values: number[], mode: BinningMode): BinDef[] {
   }
 
   if (values.length === 0) return [];
-  const dataMin = Math.min(...values);
-  const dataMax = Math.max(...values);
+  const { min: dataMin, max: dataMax } = minMax(values);
 
   if (mode.kind === 'fixed_width') {
     const width = mode.width;
@@ -100,6 +103,68 @@ function binLabelFor(rawValue: string, bins: BinDef[]): string {
   return bin ? bin.label : 'hors plage';
 }
 
+/** Min/max par boucle — jamais `Math.min(...values)` : étaler un tableau de plusieurs centaines de
+ * milliers d'éléments en arguments dépasse la limite de pile du moteur JS (`RangeError`). */
+function minMax(values: number[]): { min: number; max: number } {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of values) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return { min, max };
+}
+
+/**
+ * Au-delà de ce nombre de périodes entre la plus ancienne et la plus récente date, on ne comble
+ * plus les périodes vides : une seule date aberrante (ex. "01/01/1900" saisie par erreur) en mode
+ * "jour" produirait sinon des dizaines de milliers de groupes vides — multipliés par le produit
+ * cartésien des autres colonnes de regroupement. On garde alors uniquement les périodes observées,
+ * toujours dans l'ordre chronologique.
+ */
+export const MAX_FILLED_DATE_PERIODS = 1000;
+
+/** Étiquette par début de période (UTC ms), dans l'ordre chronologique d'insertion. */
+type DateBins = Map<number, string>;
+
+/**
+ * Une période par étiquette, énumérées du min au max observés dans la colonne (comme les tranches
+ * numériques : une période sans aucune ligne apparaît quand même, avec un compte de zéro, plutôt
+ * que de disparaître silencieusement d'un graphique en série temporelle) — sauf si l'étendue
+ * dépasse `MAX_FILLED_DATE_PERIODS`, voir plus haut.
+ */
+function computeDateBins(rawValues: string[], period: DatePeriod): DateBins {
+  const observed = new Set<number>();
+  for (const v of rawValues) {
+    const parts = parseDateParts(v);
+    if (parts) observed.add(datePeriodStart(parts, period));
+  }
+  const bins: DateBins = new Map();
+  if (observed.size === 0) return bins;
+
+  const { min, max } = minMax([...observed]);
+  const filled: number[] = [];
+  let cursor = min;
+  for (;;) {
+    filled.push(cursor);
+    if (cursor >= max) break;
+    if (filled.length >= MAX_FILLED_DATE_PERIODS) {
+      for (const start of [...observed].sort((a, b) => a - b)) bins.set(start, formatDatePeriodLabel(start, period));
+      return bins;
+    }
+    cursor = nextDatePeriodStart(cursor, period);
+  }
+  for (const start of filled) bins.set(start, formatDatePeriodLabel(start, period));
+  return bins;
+}
+
+function dateBinLabelFor(rawValue: string, period: DatePeriod, bins: DateBins): string {
+  const parts = parseDateParts(rawValue);
+  if (!parts) return '(date invalide)';
+  const start = datePeriodStart(parts, period);
+  return bins.get(start) ?? formatDatePeriodLabel(start, period);
+}
+
 interface GroupAcc {
   displayValues: string[];
   rows: Row[];
@@ -129,8 +194,8 @@ function computeAggregate(spec: AggregateSpec, rows: Row[]): string {
       if (nums.length === 0) return spec.fn === 'sum' ? '0' : '';
       if (spec.fn === 'sum') return formatComputedNumber(nums.reduce((a, b) => a + b, 0));
       if (spec.fn === 'avg') return formatComputedNumber(nums.reduce((a, b) => a + b, 0) / nums.length);
-      if (spec.fn === 'min') return formatComputedNumber(Math.min(...nums));
-      if (spec.fn === 'max') return formatComputedNumber(Math.max(...nums));
+      if (spec.fn === 'min') return formatComputedNumber(minMax(nums).min);
+      if (spec.fn === 'max') return formatComputedNumber(minMax(nums).max);
       const sorted = [...nums].sort((a, b) => a - b);
       const mid = Math.floor(sorted.length / 2);
       const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
@@ -146,10 +211,16 @@ function cartesian(lists: string[][]): string[][] {
 /** Calcule la table de synthèse (regroupement + agrégats + binning). Exporté pour être réutilisé tel quel par les blocs `chart`/`table` d'un ReportSpec — une seule implémentation de l'agrégation dans tout le projet. */
 export function computeSummarizeTable(table: Table, params: SummarizeParams): { columns: Column[]; rows: Row[]; groupCount: number } {
   const binsByColumn = new Map<ColumnId, BinDef[]>();
+  const dateBinsByColumn = new Map<ColumnId, DateBins>();
   for (const g of params.groupBy) {
     if (!g.binning) continue;
-    const values = table.rows.map((r) => parseTolerantNumber(r.cells[g.columnId] ?? '')).filter((n): n is number => n !== null);
-    binsByColumn.set(g.columnId, computeBins(values, g.binning));
+    if (g.binning.kind === 'date_period') {
+      const rawValues = table.rows.map((r) => r.cells[g.columnId] ?? '');
+      dateBinsByColumn.set(g.columnId, computeDateBins(rawValues, g.binning.period));
+    } else {
+      const values = table.rows.map((r) => parseTolerantNumber(r.cells[g.columnId] ?? '')).filter((n): n is number => n !== null);
+      binsByColumn.set(g.columnId, computeBins(values, g.binning));
+    }
   }
 
   const groups = new Map<string, GroupAcc>();
@@ -158,6 +229,10 @@ export function computeSummarizeTable(table: Table, params: SummarizeParams): { 
   for (const row of table.rows) {
     const parts = params.groupBy.map((g) => {
       const raw = row.cells[g.columnId] ?? '';
+      if (g.binning?.kind === 'date_period') {
+        const label = dateBinLabelFor(raw, g.binning.period, dateBinsByColumn.get(g.columnId)!);
+        return { compareKey: label, displayValue: label };
+      }
       if (g.binning) {
         const bins = binsByColumn.get(g.columnId)!;
         const label = binLabelFor(raw, bins);
@@ -188,7 +263,11 @@ export function computeSummarizeTable(table: Table, params: SummarizeParams): { 
       if (!othersSeen.has(otherKey)) othersSeen.set(otherKey, parts);
     }
 
-    const binLabelLists = binnedIndices.map((i) => (binsByColumn.get(params.groupBy[i].columnId) ?? []).map((b) => b.label));
+    const binLabelLists = binnedIndices.map((i) => {
+      const g = params.groupBy[i];
+      if (g.binning?.kind === 'date_period') return [...(dateBinsByColumn.get(g.columnId)?.values() ?? [])];
+      return (binsByColumn.get(g.columnId) ?? []).map((b) => b.label);
+    });
     const combos = cartesian(binLabelLists);
 
     finalKeyOrder = [];
@@ -226,7 +305,11 @@ export function computeSummarizeTable(table: Table, params: SummarizeParams): { 
     params.aggregates.forEach((a, i) => {
       cells[outputColumns[params.groupBy.length + i].id] = computeAggregate(a, acc.rows);
     });
-    return { id: createId(), cells };
+    // Identifiant déterministe dérivé de la clé de groupe, jamais `createId()` : `replay()` rejoue
+    // tout le pipeline à chaque modification, et une étape posée après celle-ci (`delete_rows`,
+    // `edit_cells`) référence ses lignes par `RowId` — un identifiant aléatoire changerait à
+    // chaque rejeu et l'étape suivante ne retrouverait plus aucune ligne, sans erreur visible.
+    return { id: `grp:${key}`, cells };
   });
 
   return { columns: outputColumns, rows: outputRows, groupCount: outputRows.length };

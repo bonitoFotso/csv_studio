@@ -1,4 +1,5 @@
 import { computeColumnProfile } from '../profile.ts';
+import { parseDateTimestamp } from '../dateParse.ts';
 import type { ColumnId, OperationDefinition, Row, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
@@ -12,27 +13,9 @@ export interface SortRowsParams {
   valueType: SortValueType;
 }
 
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const SLASH_DATE_RE = /^(\d{2})\/(\d{2})\/(\d{4})$/;
-const DASH_DATE_RE = /^(\d{2})-(\d{2})-(\d{4})$/;
-
 function parseNumericKey(value: string): number {
   const n = Number(value.trim().replace(',', '.'));
   return Number.isFinite(n) ? n : NaN;
-}
-
-function parseDateKey(value: string): number {
-  const v = value.trim();
-  const iso = ISO_DATE_RE.exec(v);
-  const slash = iso ? null : SLASH_DATE_RE.exec(v);
-  const dash = iso || slash ? null : DASH_DATE_RE.exec(v);
-  let y: number, m: number, d: number;
-  if (iso) [, y, m, d] = iso.map(Number) as [number, number, number, number];
-  else if (slash) [, d, m, y] = slash.map(Number) as [number, number, number, number];
-  else if (dash) [, d, m, y] = dash.map(Number) as [number, number, number, number];
-  else return NaN;
-  const time = Date.UTC(y, m - 1, d);
-  return Number.isNaN(time) ? NaN : time;
 }
 
 function resolveValueType(table: Table, columnId: ColumnId, requested: SortValueType): Exclude<SortValueType, 'auto'> {
@@ -67,7 +50,7 @@ export const sortRowsDefinition: OperationDefinition<SortRowsParams> = {
         return { row, index, key: n, noKey: Number.isNaN(n) };
       }
       if (valueType === 'date') {
-        const t = parseDateKey(raw);
+        const t = parseDateTimestamp(raw);
         return { row, index, key: t, noKey: Number.isNaN(t) };
       }
       return { row, index, key: raw, noKey: false };

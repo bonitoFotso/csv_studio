@@ -242,6 +242,47 @@ describe('validateReportSpec — blocs', () => {
     if (!result.ok) expect(result.errors.some((e) => e.path === 'blocks[0].summarize.groupBy[0].binning.boundaries')).toBe(true);
   });
 
+  it('chart : binning date_period valide', () => {
+    const result = validateReportSpec(
+      baseSpec({
+        blocks: [
+          {
+            type: 'chart',
+            chartType: 'bar',
+            summarize: {
+              groupBy: [{ column: 'decision', normalization: 'raw', binning: { kind: 'date_period', period: 'month' } }],
+              aggregates: [{ fn: 'count', asName: 'n' }],
+            },
+            x: 'decision',
+            series: [{ column: 'n' }],
+          },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it('chart : binning date_period avec une période invalide', () => {
+    const result = validateReportSpec(
+      baseSpec({
+        blocks: [
+          {
+            type: 'chart',
+            chartType: 'bar',
+            summarize: {
+              groupBy: [{ column: 'decision', normalization: 'raw', binning: { kind: 'date_period', period: 'decade' } }],
+              aggregates: [{ fn: 'count', asName: 'n' }],
+            },
+            x: 'decision',
+            series: [{ column: 'n' }],
+          },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.some((e) => e.path === 'blocks[0].summarize.groupBy[0].binning.period')).toBe(true);
+  });
+
   it('table : colonnes vides', () => {
     const result = validateReportSpec(baseSpec({ blocks: [{ type: 'table', columns: [] }] }));
     expect(result.ok).toBe(false);

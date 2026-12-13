@@ -120,6 +120,38 @@ describe('computeReport — blocs', () => {
     expect(block.series).toEqual([{ label: 'Candidats', values: ['3', '1'] }]);
   });
 
+  it('chart avec binning date_period regroupe une colonne de dates par mois, dans l\'ordre chronologique', () => {
+    const table = createTableFromRows(
+      't',
+      ['inscription'],
+      [{ inscription: '05/01/2026' }, { inscription: '02/01/2026' }, { inscription: '20/03/2026' }],
+    );
+    const spec = {
+      formatVersion: 1,
+      kind: 'report' as const,
+      title: 'Rapport',
+      expectedColumns: ['inscription'],
+      blocks: [
+        {
+          type: 'chart' as const,
+          chartType: 'bar' as const,
+          summarize: {
+            groupBy: [{ column: 'inscription', normalization: 'date' as const, binning: { kind: 'date_period' as const, period: 'month' as const } }],
+            aggregates: [{ fn: 'count' as const, asName: 'n' }],
+          },
+          x: 'inscription',
+          series: [{ column: 'n' }],
+        },
+      ],
+    };
+    const computed = computeReport(spec, table, identityMapping(['inscription']));
+    const block = computed.blocks[0];
+    if (block.type !== 'chart') throw new Error('type inattendu');
+    // Février n'a aucune ligne mais apparaît quand même, à zéro — comme le ferait un histogramme numérique.
+    expect(block.categories).toEqual(['janv. 2026', 'févr. 2026', 'mars 2026']);
+    expect(block.series).toEqual([{ label: 'n', values: ['2', '0', '1'] }]);
+  });
+
   it('table applique le filtre et respecte maxRows, en annonçant le nombre total et la troncature', () => {
     const table = sampleTable();
     const spec = {

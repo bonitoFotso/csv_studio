@@ -1,4 +1,5 @@
 import type { AggFn } from './operations/summarize.ts';
+import type { DatePeriod } from './dateParse.ts';
 import { REPORT_SPEC_FORMAT_VERSION } from './reportSpec.ts';
 import type {
   ChartBlock,
@@ -22,6 +23,7 @@ export type ReportSpecValidationResult = { ok: true; spec: ReportSpec } | { ok: 
 const AGG_FNS: AggFn[] = ['count', 'countDistinct', 'countNonEmpty', 'sum', 'avg', 'min', 'max', 'median', 'first', 'concat'];
 const CHART_TYPES: ChartBlock['chartType'][] = ['bar', 'bar_stacked', 'line', 'pie', 'donut', 'histogram'];
 const NORMALIZATIONS: SpecNormalization[] = ['raw', 'text', 'date'];
+const DATE_PERIODS: DatePeriod[] = ['day', 'week', 'month', 'quarter', 'year'];
 const BLOCK_TYPES = ['text', 'kpi_row', 'chart', 'table', 'page_break'];
 
 class Collector {
@@ -72,8 +74,12 @@ function validateBinning(binning: unknown, path: string, c: Collector): void {
     if (!Array.isArray(binning.boundaries) || binning.boundaries.length < 2 || !binning.boundaries.every((b) => typeof b === 'number')) {
       c.err(`${path}.boundaries`, 'doit être un tableau d\'au moins deux nombres');
     }
+  } else if (binning.kind === 'date_period') {
+    if (!DATE_PERIODS.includes(binning.period as DatePeriod)) {
+      c.err(`${path}.period`, `doit être l'une de : ${DATE_PERIODS.join(', ')} (reçu : ${JSON.stringify(binning.period)})`);
+    }
   } else {
-    c.err(`${path}.kind`, `doit être l'un de : fixed_width, fixed_count, explicit_boundaries (reçu : ${JSON.stringify(binning.kind)})`);
+    c.err(`${path}.kind`, `doit être l'un de : fixed_width, fixed_count, explicit_boundaries, date_period (reçu : ${JSON.stringify(binning.kind)})`);
   }
 }
 

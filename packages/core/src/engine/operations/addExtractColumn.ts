@@ -1,4 +1,5 @@
 import { createId } from '../ids.ts';
+import { parseDateParts } from '../dateParse.ts';
 import type { ColumnId, OperationDefinition, Table } from '../types.ts';
 import { columnName, makeReport, resolveId } from './reportUtil.ts';
 
@@ -12,10 +13,14 @@ export interface AddExtractColumnParams {
 }
 
 function extractYear(value: string): string {
+  const parsed = parseDateParts(value);
+  if (parsed) return String(parsed.year);
+  // Repli pour du texte libre qui n'est pas une date complète dans un format connu
+  // (ex. "promo-2024") : un simple nombre à 4 chiffres, puis `Date.parse` en dernier recours.
   const fourDigits = value.match(/\b(\d{4})\b/);
   if (fourDigits) return fourDigits[1];
-  const parsed = Date.parse(value);
-  if (!Number.isNaN(parsed)) return String(new Date(parsed).getFullYear());
+  const nativeParsed = Date.parse(value);
+  if (!Number.isNaN(nativeParsed)) return String(new Date(nativeParsed).getFullYear());
   return '';
 }
 

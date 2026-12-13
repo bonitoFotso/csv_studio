@@ -290,6 +290,134 @@ describe('summarize — binning', () => {
   });
 });
 
+describe('summarize — binning par période de date', () => {
+  it('regroupe par mois, dans l\'ordre chronologique, avec un compte de zéro pour un mois sans donnée', () => {
+    const table = createTableFromRows('t', ['inscription'], [{ inscription: '05/01/2026' }, { inscription: '20/03/2026' }, { inscription: '02/01/2026' }]);
+    const def = getOperationDefinition('summarize');
+    const params: SummarizeParams = {
+      groupBy: [{ columnId: getColumnId(table, 'inscription'), normalization: 'none', binning: { kind: 'date_period', period: 'month' } }],
+      aggregates: [{ fn: 'count', asName: 'n' }],
+    };
+    const { table: out } = def.apply(table, params, {} as any);
+    const labels = cellsByGroupCol(out, 'inscription');
+    const counts = cellsByGroupCol(out, 'n');
+    // Janvier (2 lignes), février (absent des données mais doit apparaître à zéro), mars (1 ligne).
+    expect(labels).toEqual(['janv. 2026', 'févr. 2026', 'mars 2026']);
+    expect(counts).toEqual(['2', '0', '1']);
+  });
+
+  it('regroupe par année en comblant les années sans donnée entre le min et le max', () => {
+    const table = createTableFromRows('t', ['d'], [{ d: '01/06/2024' }, { d: '01/06/2026' }]);
+    const def = getOperationDefinition('summarize');
+    const params: SummarizeParams = {
+      groupBy: [{ columnId: getColumnId(table, 'd'), normalization: 'none', binning: { kind: 'date_period', period: 'year' } }],
+      aggregates: [{ fn: 'count', asName: 'n' }],
+    };
+    const { table: out } = def.apply(table, params, {} as any);
+    expect(cellsByGroupCol(out, 'd')).toEqual(['2024', '2025', '2026']);
+    expect(cellsByGroupCol(out, 'n')).toEqual(['1', '0', '1']);
+  });
+
+  it('une valeur non reconnue comme date est isolée sous "(date invalide)" sans casser les autres périodes', () => {
+    const table = createTableFromRows('t', ['d'], [{ d: '05/01/2026' }, { d: 'absent' }]);
+    const def = getOperationDefinition('summarize');
+    const params: SummarizeParams = {
+      groupBy: [{ columnId: getColumnId(table, 'd'), normalization: 'none', binning: { kind: 'date_period', period: 'month' } }],
+      aggregates: [{ fn: 'count', asName: 'n' }],
+    };
+    const { table: out } = def.apply(table, params, {} as any);
+    const labels = cellsByGroupCol(out, 'd');
+    expect(labels).toContain('janv. 2026');
+    expect(labels).toContain('(date invalide)');
+  });
+
+  it('composé avec une autre colonne de regroupement : chaque sous-groupe observé reçoit toutes les périodes, y compris vides', () => {
+    const table = createTableFromRows(
+      't',
+      ['ville', 'd'],
+      [
+        { ville: 'Douala', d: '05/01/2026' },
+        { ville: 'Douala', d: '20/03/2026' },
+        { ville: 'Yaoundé', d: '10/01/2026' },
+      ],
+    );
+    const def = getOperationDefinition('summarize');
+    const params: SummarizeParams = {
+      groupBy: [
+        { columnId: getColumnId(table, 'ville'), normalization: 'none' },
+        { columnId: getColumnId(table, 'd'), normalization: 'none', binning: { kind: 'date_period', period: 'month' } },
+      ],
+      aggregates: [{ fn: 'count', asName: 'n' }],
+    };
+    const { table: out } = def.apply(table, params, {} as any);
+    const villeCol = out.columns.find((c) => c.name === 'ville')!;
+    const dCol = out.columns.find((c) => c.name === 'd')!;
+    const nCol = out.columns.find((c) => c.name === 'n')!;
+    const rows = out.rows.map((r) => [r.cells[villeCol.id], r.cells[dCol.id], r.cells[nCol.id]]);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        ['Douala', 'janv. 2026', '1'],
+        ['Douala', 'févr. 2026', '0'],
+        ['Douala', 'mars 2026', '1'],
+        ['Yaoundé', 'janv. 2026', '1'],
+      ]),
+    );
+    expect(rows.some(([v]) => v !== 'Douala' && v !== 'Yaoundé')).toBe(false);
+  });
+});
+
+describe('summarize — robustesse', () => {
+  it('identifiants de ligne déterministes : deux applications donnent les mêmes RowId (stables au rejeu)', () => {
+    const table = createTableFromRows('t', ['ville'], [{ ville: 'Douala' }, { ville: 'Yaoundé' }, { ville: 'Douala' }]);
+    const def = getOperationDefinition('summarize');
+    const params: SummarizeParams = {
+      groupBy: [{ columnId: getColumnId(table, 'ville'), normalization: 'none' }],
+      aggregates: [{ fn: 'count', asName: 'n' }],
+    };
+    const first = def.apply(table, params, {} as any).table.rows.map((r) => r.id);
+    const second = def.apply(table, params, {} as any).table.rows.map((r) => r.id);
+    expect(second).toEqual(first);
+    expect(new Set(first).size).toBe(2);
+  });
+
+  it('une date aberrante en mode "jour" ne comble pas des dizaines de milliers de périodes vides', () => {
+    const table = createTableFromRows('t', ['d'], [{ d: '01/01/1900' }, { d: '05/01/2026' }, { d: '06/01/2026' }]);
+    const def = getOperationDefinition('summarize');
+    const params: SummarizeParams = {
+      groupBy: [{ columnId: getColumnId(table, 'd'), normalization: 'none', binning: { kind: 'date_period', period: 'day' } }],
+      aggregates: [{ fn: 'count', asName: 'n' }],
+    };
+    const { table: out } = def.apply(table, params, {} as any);
+    // Seules les périodes observées, toujours dans l'ordre chronologique.
+    expect(cellsByGroupCol(out, 'd')).toEqual(['1900-01-01', '2026-01-05', '2026-01-06']);
+    expect(cellsByGroupCol(out, 'n')).toEqual(['1', '1', '1']);
+  });
+
+  it('min/max/tranches sur plusieurs centaines de milliers de valeurs sans RangeError', () => {
+    const rows = Array.from({ length: 200_000 }, (_, i) => ({ g: 'a', v: String(i) }));
+    const table = createTableFromRows('t', ['g', 'v'], rows);
+    const def = getOperationDefinition('summarize');
+    const vId = getColumnId(table, 'v');
+    const params: SummarizeParams = {
+      groupBy: [{ columnId: getColumnId(table, 'g'), normalization: 'none' }],
+      aggregates: [
+        { fn: 'min', columnId: vId, asName: 'mini' },
+        { fn: 'max', columnId: vId, asName: 'maxi' },
+      ],
+    };
+    const { table: out } = def.apply(table, params, {} as any);
+    expect(cellsByGroupCol(out, 'mini')).toEqual(['0']);
+    expect(cellsByGroupCol(out, 'maxi')).toEqual(['199999']);
+
+    const binned: SummarizeParams = {
+      groupBy: [{ columnId: vId, normalization: 'none', binning: { kind: 'fixed_count', count: 3 } }],
+      aggregates: [{ fn: 'count', asName: 'n' }],
+    };
+    expect(() => def.apply(table, binned, {} as any)).not.toThrow();
+    // Volume réel volontaire (au-delà de la limite d'arguments de V8, ~125 000) : délai élargi.
+  }, 60_000);
+});
+
 describe('summarize — toPortable/rebind', () => {
   it('round-trip conserve groupBy et aggregates par nom', () => {
     const table = createTableFromRows('t', ['ville', 'note'], [{ ville: 'Douala', note: '10' }]);
