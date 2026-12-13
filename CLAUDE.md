@@ -54,6 +54,19 @@ Un test qui échoue ne se contourne jamais en le désactivant ou en assouplissan
   premier essai capturait une variable `lo` mutée à chaque itération dans les fonctions `test` des
   tranches — toutes les tranches finissaient par tester avec les bornes de la *dernière* itération.
   Toujours créer un `const` frais par itération quand une closure doit capturer une valeur de boucle.
+- **Identifiants de ligne aléatoires dans une opération qui crée des lignes** : `replay()` rejoue
+  tout le pipeline depuis zéro à chaque modification. `summarize` et `append_rows` attribuaient
+  `createId()` (UUID aléatoire) à leurs lignes de sortie — une étape posée ensuite et qui
+  référence des lignes par `RowId` (`delete_rows`, `edit_cells`) ne retrouvait donc plus rien au
+  rejeu suivant, sans aucune erreur (une ligne absente est ignorée). Toute opération qui **crée**
+  des lignes doit leur donner un identifiant déterministe (dérivé de la clé de groupe, de l'id de
+  la ligne source…), jamais `createId()`. **À vérifier, non corrigé** : les colonnes créées
+  (`add_constant_column`, `summarize`, etc.) reçoivent elles aussi un `createId()` à chaque
+  application — une étape ultérieure qui référence une telle colonne par `ColumnId` risque le même
+  problème, sauf si un mécanisme non identifié lors de ce correctif l'empêche.
+- **`Math.min(...values)` / `Math.max(...values)` sur une colonne entière** : au-delà d'environ
+  125 000 éléments, V8 lève `RangeError` (trop d'arguments). Utiliser une boucle (`minMax` dans
+  `summarize.ts`).
 - **`toEqual` sur des `undefined`** : Vitest traite une propriété absente et une propriété valant
   `undefined` comme égales dans `toEqual` — utile pour les round-trips `toPortable`/`rebind` où un
   champ optionnel n'est pas toujours présent.
