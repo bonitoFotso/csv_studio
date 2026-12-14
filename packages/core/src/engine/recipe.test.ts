@@ -3,7 +3,7 @@ import { registerAllOperations } from './operations/index.ts';
 import { createTableFromRows, getColumnId } from './table.ts';
 import { addStep, createOperation, createPipeline, setStepNote } from './pipeline.ts';
 import { buildPipelineReportText } from '../report.ts';
-import { buildRecipe, instantiateRecipe, mappingIsComplete, suggestColumnMapping } from './recipe.ts';
+import { buildRecipe, instantiateRecipe, mappingIsComplete, planRecipeForTable, recipeNeedsSecondary, suggestColumnMapping } from './recipe.ts';
 import { replay } from './replay.ts';
 import type { NormalizeColumnsParams } from './operations/normalizeColumns.ts';
 import type { RenameColumnsParams } from './operations/renameColumns.ts';
@@ -155,5 +155,23 @@ describe('Note d\'étape', () => {
 
     pipeline = setStepNote(pipeline, stepId, '   ');
     expect('note' in pipeline.steps[0].operation).toBe(false);
+  });
+});
+
+describe('planRecipeForTable', () => {
+  it('sépare correspondances exactes, approchées et manquantes', () => {
+    const table = createTableFromRows('t', ['nom', 'prenom', 'ville'], [{ nom: 'a', prenom: 'b', ville: 'c' }]);
+    let pipeline = createPipeline(table.id);
+    pipeline = addStep(pipeline, createOperation<DropColumnsParams>('drop_columns', { columnIds: [getColumnId(table, 'nom'), getColumnId(table, 'ville')] }));
+    const recipe = buildRecipe('r', table, pipeline);
+    expect(recipeNeedsSecondary(recipe)).toBe(false);
+
+    const other = createTableFromRows('u', ['Nom ', 'region'], [{ 'Nom ': 'x', region: 'y' }]);
+    const plan = planRecipeForTable(recipe, other);
+    expect(plan.missing).toEqual(['ville']);
+    expect(plan.approximate).toEqual([{ expected: 'nom', actual: 'Nom ' }]);
+
+    const exact = planRecipeForTable(recipe, table);
+    expect(exact).toEqual({ mapping: { nom: 'nom', ville: 'ville' }, missing: [], approximate: [] });
   });
 });

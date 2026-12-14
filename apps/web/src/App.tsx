@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { AlertTriangle, ArrowLeftRight, BarChart3, Copy, Download, FileText, Filter, FolderOpen, Link2, ListPlus, Save, Sigma, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, BarChart3, Copy, Download, FileText, Filter, FolderOpen, Layers, Link2, ListPlus, Save, Sigma, Sparkles } from 'lucide-react';
 import { addStep, createOperation, updateStepParams } from '@csv-studio/core/engine/pipeline.ts';
 import { buildAssistantProfileExport } from '@csv-studio/core/engine/assistantExport.ts';
 import type { ReorderColumnsParams } from '@csv-studio/core/engine/operations/reorderColumns.ts';
@@ -23,6 +23,7 @@ import { DuplicatesDialog } from '@/components/duplicates/DuplicatesDialog.tsx';
 import { EnrichJoinDialog } from '@/components/join/EnrichJoinDialog.tsx';
 import { SaveRecipeDialog } from '@/components/recipes/SaveRecipeDialog.tsx';
 import { LoadRecipeDialog } from '@/components/recipes/LoadRecipeDialog.tsx';
+import { BatchRecipeDialog } from '@/components/recipes/BatchRecipeDialog.tsx';
 import { AppendRowsDialog } from '@/components/append/AppendRowsDialog.tsx';
 import { SummarizeDialog } from '@/components/summarize/SummarizeDialog.tsx';
 import { ReportExportDialog } from '@/components/report/ReportExportDialog.tsx';
@@ -49,6 +50,7 @@ function Workspace() {
   const [reportExportOpen, setReportExportOpen] = React.useState(false);
   const [saveRecipeOpen, setSaveRecipeOpen] = React.useState(false);
   const [loadRecipeOpen, setLoadRecipeOpen] = React.useState(false);
+  const [batchRecipeOpen, setBatchRecipeOpen] = React.useState(false);
   const [selectedColumnIds, setSelectedColumnIds] = React.useState<Set<string>>(new Set());
   const [selectedRowIds, setSelectedRowIds] = React.useState<Set<RowId>>(new Set());
   const [profileCopied, setProfileCopied] = React.useState(false);
@@ -184,6 +186,10 @@ function Workspace() {
                 <Button size="sm" variant="ghost" onClick={() => setLoadRecipeOpen(true)}>
                   <FolderOpen size={14} />
                   Charger une recette
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setBatchRecipeOpen(true)}>
+                  <Layers size={14} />
+                  Recette en lot
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setSaveRecipeOpen(true)}>
                   <Save size={14} />
@@ -370,6 +376,7 @@ function Workspace() {
             />
             <SaveRecipeDialog entry={active.entry} auxiliaryTables={active.auxiliaryTables} open={saveRecipeOpen} onOpenChange={setSaveRecipeOpen} />
             <LoadRecipeDialog entry={active.entry} open={loadRecipeOpen} onOpenChange={setLoadRecipeOpen} />
+            <BatchRecipeDialog open={batchRecipeOpen} onOpenChange={setBatchRecipeOpen} />
             <ReportExportDialog
               entry={active.entry}
               displayTable={active.displayTable}

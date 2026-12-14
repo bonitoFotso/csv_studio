@@ -62,7 +62,7 @@ interface WorkspaceState {
 }
 
 type Action =
-  | { type: 'IMPORT_TABLE'; table: Table }
+  | { type: 'IMPORT_TABLE'; table: Table; pipeline?: Pipeline }
   | { type: 'RENAME_TABLE'; id: string; name: string }
   | { type: 'CLOSE_TABLE'; id: string }
   | { type: 'SET_ACTIVE'; id: string }
@@ -151,7 +151,7 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
         projectId: state.activeProjectId!,
         displayName: action.table.name,
         sourceTable: action.table,
-        pipeline: createPipeline(action.table.id),
+        pipeline: action.pipeline ?? createPipeline(action.table.id),
         auxiliaryTables: {},
         linkedTables: {},
         columnFormats: {},
@@ -401,7 +401,8 @@ export function useWorkspace() {
   return {
     tables: state.order.filter((id) => state.entries[id].projectId === state.activeProjectId).map((id) => state.entries[id]),
     activeId: state.activeId,
-    importTable: (table: Table) => dispatch({ type: 'IMPORT_TABLE', table }),
+    /** `pipeline` : pipeline déjà prêt (recette appliquée à plusieurs fichiers), sinon pipeline vide. */
+    importTable: (table: Table, pipeline?: Pipeline) => dispatch({ type: 'IMPORT_TABLE', table, pipeline }),
     renameTable: (id: string, name: string) => dispatch({ type: 'RENAME_TABLE', id, name }),
     closeTable: (id: string) => dispatch({ type: 'CLOSE_TABLE', id }),
     setActive: (id: string) => dispatch({ type: 'SET_ACTIVE', id }),

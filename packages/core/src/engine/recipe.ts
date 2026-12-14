@@ -120,3 +120,34 @@ export function instantiateRecipe(
 
   return { pipeline, auxiliaryTables };
 }
+
+/** Vrai si une étape de la recette demande un second fichier (rapprochement, ajout de lignes). */
+export function recipeNeedsSecondary(recipe: Recipe): boolean {
+  return recipe.steps.some((s) => s.secondary);
+}
+
+export interface BatchPlan {
+  mapping: ColumnMapping;
+  /** Colonnes attendues sans aucune correspondance dans ce fichier. */
+  missing: string[];
+  /** Colonnes trouvées seulement par ressemblance de nom (« Nom » ← « nom_famille ») : à accepter explicitement. */
+  approximate: Array<{ expected: string; actual: string }>;
+}
+
+/**
+ * Remappage d'une recette sur un fichier **sans écran de confirmation** (application à plusieurs
+ * fichiers d'un coup) : même suggestion que `suggestColumnMapping`, mais les correspondances
+ * approchées sont isolées pour que l'appelant ne les applique que si l'utilisateur l'a accepté —
+ * jamais de devinette silencieuse.
+ */
+export function planRecipeForTable(recipe: Recipe, table: Table): BatchPlan {
+  const names = table.columns.map((c) => c.name);
+  const mapping = suggestColumnMapping(recipe.expectedColumns, names);
+  const missing: string[] = [];
+  const approximate: BatchPlan['approximate'] = [];
+  for (const [expected, actual] of Object.entries(mapping)) {
+    if (actual === null) missing.push(expected);
+    else if (actual !== expected) approximate.push({ expected, actual });
+  }
+  return { mapping, missing, approximate };
+}
