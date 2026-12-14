@@ -19,6 +19,15 @@ const TYPE_LABEL: Record<string, string> = {
   summarize: 'Résumer (regrouper / agréger)',
   sort_rows: 'Trier les lignes',
   edit_cells: 'Modifier des cellules',
+  delete_rows: 'Supprimer des lignes',
+  balanced_random_assign: 'Répartition aléatoire équilibrée',
+  split_column: 'Découper une colonne',
+  fill_empty: 'Remplir les cellules vides',
+  format_dates: 'Convertir des dates',
+  pivot: 'Tableau croisé',
+  unpivot: 'Colonnes en lignes',
+  find_replace: 'Rechercher / remplacer',
+  validate_rows: 'Contrôler les lignes',
 };
 
 export function operationLabel(type: string): string {

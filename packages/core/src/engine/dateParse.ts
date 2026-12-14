@@ -137,3 +137,51 @@ export function formatDatePeriodLabel(periodStart: number, period: DatePeriod): 
       return String(p.year);
   }
 }
+
+const MONTH_NAMES = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/** Jetons reconnus par `formatDateParts`, du plus long au plus court (sinon `MM` serait lu comme deux `M`). */
+const FORMAT_TOKEN_RE = /YYYY|YY|MMMM|MMM|MM|M|DD|D/g;
+
+/**
+ * Écrit une date selon un gabarit : `YYYY` (2026), `YY` (26), `MMMM` (mars), `MMM` (mars / janv.),
+ * `MM` (03), `M` (3), `DD` (05), `D` (5). Tout autre caractère est recopié tel quel.
+ */
+export function formatDateParts(parts: DateParts, pattern: string): string {
+  return pattern.replace(FORMAT_TOKEN_RE, (token) => {
+    switch (token) {
+      case 'YYYY':
+        return String(parts.year).padStart(4, '0');
+      case 'YY':
+        return pad2(parts.year % 100);
+      case 'MMMM':
+        return MONTH_NAMES[parts.month - 1];
+      case 'MMM':
+        return MONTH_LABELS[parts.month - 1];
+      case 'MM':
+        return pad2(parts.month);
+      case 'M':
+        return String(parts.month);
+      case 'DD':
+        return pad2(parts.day);
+      default:
+        return String(parts.day);
+    }
+  });
+}
+
+/**
+ * Comme `parseDateParts`, mais permet de lire une colonne au format américain (MM/JJ/AAAA) quand
+ * l'utilisateur le précise explicitement — jamais deviné.
+ */
+export function parseDatePartsWithOrder(value: string, order: 'dmy' | 'mdy'): DateParts | null {
+  const parts = parseDateParts(value);
+  if (order === 'dmy') return parts;
+  const trimmed = value.trim();
+  const dmy = DMY_RE.exec(trimmed);
+  if (!dmy) return parts; // AAAA-MM-JJ : sans ambiguïté
+  const month = Number(dmy[1]);
+  const day = Number(dmy[2]);
+  const year = Number(dmy[3]);
+  return isValidDate(year, month, day) ? { year, month, day } : null;
+}

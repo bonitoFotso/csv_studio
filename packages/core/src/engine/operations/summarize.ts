@@ -223,7 +223,8 @@ interface GroupAcc {
   rows: Row[];
 }
 
-function computeAggregate(spec: AggregateSpec, rows: Row[]): string {
+/** Unique implémentation des agrégats, partagée avec `pivot` (opération pivot.ts). */
+export function computeAggregate(spec: AggregateSpec, rows: Row[]): string {
   if (spec.fn === 'count') return String(rows.length);
 
   const columnId = spec.columnId!;

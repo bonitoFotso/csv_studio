@@ -47,7 +47,14 @@ export type OperationType =
   | 'sort_rows'
   | 'edit_cells'
   | 'delete_rows'
-  | 'balanced_random_assign';
+  | 'balanced_random_assign'
+  | 'split_column'
+  | 'fill_empty'
+  | 'format_dates'
+  | 'pivot'
+  | 'unpivot'
+  | 'find_replace'
+  | 'validate_rows';
 
 export interface Operation<P = unknown> {
   id: string;

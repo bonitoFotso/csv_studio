@@ -20,6 +20,13 @@ import { reorderColumnsDefinition } from './reorderColumns.ts';
 import { setValueWhereDefinition } from './setValueWhere.ts';
 import { sortRowsDefinition } from './sortRows.ts';
 import { summarizeDefinition } from './summarize.ts';
+import { splitColumnDefinition } from './splitColumn.ts';
+import { fillEmptyDefinition } from './fillEmpty.ts';
+import { formatDatesDefinition } from './formatDates.ts';
+import { pivotDefinition } from './pivot.ts';
+import { unpivotDefinition } from './unpivot.ts';
+import { findReplaceDefinition } from './findReplace.ts';
+import { validateRowsDefinition } from './validateRows.ts';
 
 let registered = false;
 
@@ -48,4 +55,11 @@ export function registerAllOperations(): void {
   registerOperation(editCellsDefinition);
   registerOperation(deleteRowsDefinition);
   registerOperation(balancedRandomAssignDefinition);
+  registerOperation(splitColumnDefinition);
+  registerOperation(fillEmptyDefinition);
+  registerOperation(formatDatesDefinition);
+  registerOperation(pivotDefinition);
+  registerOperation(unpivotDefinition);
+  registerOperation(findReplaceDefinition);
+  registerOperation(validateRowsDefinition);
 }
