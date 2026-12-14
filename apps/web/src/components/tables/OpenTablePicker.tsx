@@ -22,7 +22,16 @@ export interface PickedOpenTable {
  * - copie figée / lien vivant (voir `lib/linkedTables.ts`) ;
  * - données affichées (après le pipeline de l'onglet, calculées dans le Worker) / fichier d'origine.
  */
-export function OpenTablePicker({ currentEntryId, onPick }: { currentEntryId: string; onPick: (picked: PickedOpenTable) => void }) {
+export function OpenTablePicker({
+  currentEntryId,
+  onPick,
+  allowLink = true,
+}: {
+  currentEntryId: string;
+  onPick: (picked: PickedOpenTable) => void;
+  /** Faux pour un usage ponctuel (comparaison) : pas de choix copie / lien, toujours une copie. */
+  allowLink?: boolean;
+}) {
   const { allTables, activeProjectId, buildReplayJob, entryDependsOn } = useWorkspace();
   const [mode, setMode] = React.useState<'copy' | 'link'>('copy');
   const [use, setUse] = React.useState<LinkUse>('result');
@@ -79,7 +88,7 @@ export function OpenTablePicker({ currentEntryId, onPick }: { currentEntryId: st
     <div className="space-y-2 rounded-lg border border-border p-3">
       <p className="text-[12.5px] font-medium text-text">Ou utiliser un fichier déjà ouvert</p>
 
-      <div className="grid grid-cols-2 gap-3 text-[11.5px]">
+      <div className={cn('grid gap-3 text-[11.5px]', allowLink ? 'grid-cols-2' : 'grid-cols-1')}>
         <fieldset className="space-y-0.5">
           <legend className="mb-0.5 text-text-muted">Données</legend>
           <label className="flex items-center gap-1.5">
@@ -89,6 +98,7 @@ export function OpenTablePicker({ currentEntryId, onPick }: { currentEntryId: st
             <input type="radio" checked={use === 'source'} onChange={() => setUse('source')} /> Fichier d'origine
           </label>
         </fieldset>
+        {allowLink && (
         <fieldset className="space-y-0.5">
           <legend className="mb-0.5 text-text-muted">Mise à jour</legend>
           <label className="flex items-center gap-1.5" title="Les données sont copiées maintenant ; modifier ou fermer l'onglet ensuite ne change rien ici.">
@@ -98,6 +108,7 @@ export function OpenTablePicker({ currentEntryId, onPick }: { currentEntryId: st
             <input type="radio" checked={mode === 'link'} onChange={() => setMode('link')} /> Lien vivant (suit l'onglet)
           </label>
         </fieldset>
+        )}
       </div>
 
       <div className="max-h-56 space-y-2 overflow-y-auto">

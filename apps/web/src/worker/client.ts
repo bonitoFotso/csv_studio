@@ -6,6 +6,7 @@ import type { ReplayOptions } from '@csv-studio/core/engine/replay.ts';
 import type { LinkedJob, LinkedReplayResult } from '../lib/linkedTables.ts';
 import type { DetectedType } from '@csv-studio/core/engine/profile.ts';
 import type { ComputedReport } from '@csv-studio/core/engine/reportSpecCompute.ts';
+import type { CompareOptions, ComparisonResult } from '@csv-studio/core/engine/compare.ts';
 import type { ReportSpec } from '@csv-studio/core/engine/reportSpec.ts';
 import type { ColumnId, ColumnMapping, PipelineStep, Row, Table } from '@csv-studio/core/engine/types.ts';
 import type { WorkerRequest, WorkerResponse } from './protocol.ts';
@@ -107,5 +108,10 @@ export const workerClient = {
 
   computeReport(spec: ReportSpec, table: Table, mapping: ColumnMapping): WorkerCall<ComputedReport> {
     return callWorker({ kind: 'computeReport', spec, table, mapping });
+  },
+
+  /** Compare deux versions d'une table (voir `compare.ts`). */
+  compareTables(oldTable: Table, newTable: Table, options: CompareOptions): WorkerCall<ComparisonResult> {
+    return callWorker({ kind: 'compare', oldTable, newTable, options });
   },
 };

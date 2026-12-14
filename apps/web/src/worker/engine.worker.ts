@@ -5,6 +5,7 @@ import { matchRowsExact } from '@csv-studio/core/engine/join.ts';
 import { resolveFuzzyMatchesChunked } from '@csv-studio/core/engine/fuzzyJoin.ts';
 import { computeAllProfiles } from '@csv-studio/core/engine/profile.ts';
 import { computeReport } from '@csv-studio/core/engine/reportSpecCompute.ts';
+import { compareTables } from '@csv-studio/core/engine/compare.ts';
 import { CancelledError, type CancelToken } from '@csv-studio/core/engine/asyncUtils.ts';
 import type { WorkerRequest, WorkerResponse } from './protocol.ts';
 
@@ -61,6 +62,11 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       case 'computeReport': {
         const result = computeReport(msg.spec, msg.table, msg.mapping);
         post({ kind: 'computeReportResult', requestId: msg.requestId, result });
+        break;
+      }
+      case 'compare': {
+        const result = compareTables(msg.oldTable, msg.newTable, msg.options);
+        post({ kind: 'compareResult', requestId: msg.requestId, result });
         break;
       }
       case 'matchFuzzy': {

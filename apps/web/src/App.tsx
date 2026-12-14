@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { AlertTriangle, BarChart3, Copy, Download, FileText, Filter, FolderOpen, Link2, ListPlus, Save, Sigma, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, BarChart3, Copy, Download, FileText, Filter, FolderOpen, Link2, ListPlus, Save, Sigma, Sparkles } from 'lucide-react';
 import { addStep, createOperation, updateStepParams } from '@csv-studio/core/engine/pipeline.ts';
 import { buildAssistantProfileExport } from '@csv-studio/core/engine/assistantExport.ts';
 import type { ReorderColumnsParams } from '@csv-studio/core/engine/operations/reorderColumns.ts';
@@ -27,6 +27,7 @@ import { AppendRowsDialog } from '@/components/append/AppendRowsDialog.tsx';
 import { SummarizeDialog } from '@/components/summarize/SummarizeDialog.tsx';
 import { ReportExportDialog } from '@/components/report/ReportExportDialog.tsx';
 import { ChartBuilderDialog } from '@/components/charts/ChartBuilderDialog.tsx';
+import { CompareDialog } from '@/components/compare/CompareDialog.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { TopProgressBar } from '@/components/ui/top-progress-bar.tsx';
 import { LoadingScreen } from '@/components/ui/loading-screen.tsx';
@@ -40,6 +41,7 @@ function Workspace() {
   const [exportFlaggedOnly, setExportFlaggedOnly] = React.useState(false);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [duplicatesOpen, setDuplicatesOpen] = React.useState(false);
+  const [compareOpen, setCompareOpen] = React.useState(false);
   const [joinOpen, setJoinOpen] = React.useState(false);
   const [appendOpen, setAppendOpen] = React.useState(false);
   const [summarizeOpen, setSummarizeOpen] = React.useState(false);
@@ -120,11 +122,15 @@ function Workspace() {
         active && (
           <>
             <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
-              <span className="cell-value text-[12.5px] text-text-muted">{active.entry.displayName}</span>
-              <div className="flex gap-2">
+              <span className="cell-value shrink-0 text-[12.5px] text-text-muted">{active.entry.displayName}</span>
+              <div className="flex flex-wrap justify-end gap-2">
                 <Button size="sm" variant="outline" onClick={() => setDuplicatesOpen(true)}>
                   <Copy size={14} />
                   Doublons
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setCompareOpen(true)}>
+                  <ArrowLeftRight size={14} />
+                  Comparer
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setFilterOpen(true)}>
                   <Filter size={14} />
@@ -354,6 +360,7 @@ function Workspace() {
               open={appendOpen}
               onOpenChange={setAppendOpen}
             />
+            <CompareDialog entryId={active.entry.id} table={active.displayTable} open={compareOpen} onOpenChange={setCompareOpen} />
             <SummarizeDialog
               entryId={active.entry.id}
               table={active.displayTable}
