@@ -69,6 +69,16 @@ Un test qui échoue ne se contourne jamais en le désactivant ou en assouplissan
 - **`Math.min(...values)` / `Math.max(...values)` sur une colonne entière** : au-delà d'environ
   125 000 éléments, V8 lève `RangeError` (trop d'arguments). Utiliser une boucle (`minMax` dans
   `summarize.ts`).
+- **`OperationReport.unmatched` n'est pas un compteur générique** : la traçabilité PDF additionne
+  tous les `unmatched` en « N non appariée(s) au total » (rapprochement). Une opération qui compte
+  autre chose (valeurs non reconnues, lignes en faute) le met dans `notes` — et, pour désigner des
+  lignes, dans `affectedRowIds` (c'est ce que lit le surlignage de `validate_rows`).
+- **Alias `@/` dans un module testé** : la config Vitest racine ne résout pas `@/` (alias Vite de
+  `apps/web`). Un module de `apps/web/src/lib/` couvert par un test importe ses voisins en relatif
+  (`./xlsxCells.ts`), sinon « Cannot find package '@/lib/…' ».
+- **oxlint `only-export-components`** : un fichier `.tsx` de composants n'exporte que des
+  composants ; constantes et fonctions partagées vont dans un `.ts` à côté (`fieldUtils.ts`,
+  `recipeShape.ts`).
 - **`toEqual` sur des `undefined`** : Vitest traite une propriété absente et une propriété valant
   `undefined` comme égales dans `toEqual` — utile pour les round-trips `toPortable`/`rebind` où un
   champ optionnel n'est pas toujours présent.
@@ -88,6 +98,23 @@ Un test qui échoue ne se contourne jamais en le désactivant ou en assouplissan
   précède l'élimination de code mort. Fix : extraire toute constante/donnée pure partagée entre un
   module Node-only et du code navigateur dans un fichier séparé sans aucun import (`fontFamily.ts`)
   plutôt que de compter sur le tree-shaking pour éliminer un import inutilisé.
+
+## Excel, zip, formats d'affichage
+
+- **Excel** (`apps/web/src/lib/xlsx.ts`) : `exceljs` (version figée 4.4.0, ajoutée avec l'accord de
+  l'utilisateur), toujours chargé par `import()` — il ne doit jamais entrer dans le bundle initial.
+  La conversion cellule → chaîne est isolée dans `xlsxCells.ts` (pur, testé) : nombres avec la
+  précision d'Excel (`toPrecision(15)`, **pas** `formatComputedNumber` qui arrondit à 4 décimales),
+  dates relues en UTC (Excel n'a pas de fuseau) en JJ/MM/AAAA. L'export écrit des cellules texte
+  (`numFmt: '@'`). Le bundle navigateur contient des `Function("return this")` en repli jamais
+  atteint (`self` existe toujours) : vérifié sous la CSP de prod, voir « Déploiement ».
+- **Zip** (`lib/zip.ts`) : écrit à la main (entrées stockées, CRC32, noms UTF-8) pour la recette en
+  lot. Ne pas importer `jszip` directement : il n'arrive que comme dépendance transitive d'exceljs.
+- **Formats d'affichage** (`lib/displayFormat.ts`, `WorkspaceEntry.columnFormats`) : préférence de
+  lecture par onglet (FCFA aujourd'hui). Jamais appliqués à la donnée, au pipeline, à l'export ni
+  aux recettes. Le changer ne relance pas le rejeu (`columnFormats` n'est pas dans `dependencyRefs`).
+- **Recette en lot** : `planRecipeForTable` (core) isole les correspondances approchées ; l'UI ne
+  les applique que sur accord explicite. Les recettes avec un `secondary` sont refusées en lot.
 
 ## ReportSpec — format de rapport (moteur en place, pas encore d'UI)
 
@@ -264,7 +291,7 @@ packages/core/src/engine/operations/  une opération = un fichier
 packages/core/src/csv.ts, report.ts   parsing CSV et texte de rapport, sans DOM
 apps/web/src/worker/           protocole + client + Worker (replay, doublons, rapprochement tournent ici)
 apps/web/src/pdf/              export PDF (géométrie, polices, traçabilité, rendu react-pdf)
-apps/web/src/components/       UI React, un dossier par fonctionnalité (columns/, filters/, join/, duplicates/, recipes/, append/, summarize/, report/, charts/, rows/, tables/)
+apps/web/src/components/       UI React, un dossier par fonctionnalité (columns/, transform/, filters/, join/, duplicates/, recipes/, append/, summarize/, report/, charts/, rows/, tables/, compare/)
 apps/web/src/state/workspace.tsx  état global (React context + reducer), persistance Dexie débouncée/différentielle
 apps/web/src/state/persistWorkspace.ts  logique pure de synchronisation Dexie (testée), extraite de workspace.tsx
 apps/web/src/persistence/db.ts    schéma Dexie
@@ -296,6 +323,14 @@ vrai déploiement, jamais par un test en local aussi poussé soit-il (même un t
 navigateur headless piloté par CDP ne l'aurait pas vu, puisqu'il ciblait le serveur de dev). Après
 toute modification de la CSP touchant à une fonctionnalité réseau/WebAssembly/Worker, redéployer et
 retester contre l'URL réelle, pas seulement `bun run dev`.
+
+**Vérifier la CSP avant de déployer** : servir `apps/web/dist` avec l'en-tête CSP lu dans
+`dist/_headers` (petit serveur `Bun.serve`) et piloter Chromium headless (Playwright présent dans le
+cache `~/.npm/_npx`, `executablePath: '/usr/bin/chromium'` — les navigateurs du cache Playwright ne
+sont pas à la bonne version), en écoutant `securitypolicyviolation` et les erreurs console. C'est
+ainsi qu'ont été validés l'import/export Excel et la recette en lot (script hors dépôt, aucune
+dépendance ajoutée). Les fenêtres modales ont `role="dialog"` (`components/ui/dialog.tsx`), à
+utiliser comme point d'ancrage des sélecteurs.
 
 ## Session NIGHT_RUN (agrégation, rapports PDF, monorepo, MCP)
 
