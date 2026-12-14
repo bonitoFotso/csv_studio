@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
 import { suggestExportFilename, tableToCsvString } from '@csv-studio/core/csv.ts';
-import { downloadTextFile } from '@/lib/download.ts';
+import { downloadBlob, downloadTextFile } from '@/lib/download.ts';
 import type { Table as EngineTable } from '@csv-studio/core/engine/types.ts';
 
 const DELIMITERS = [
@@ -18,14 +18,27 @@ export function ExportDialog({ table, open, onOpenChange }: { table: EngineTable
   const [selected, setSelected] = React.useState<Set<string>>(() => new Set(table.columns.map((c) => c.id)));
   const [delimiter, setDelimiter] = React.useState(';');
   const [bom, setBom] = React.useState(true);
+  const [format, setFormat] = React.useState<'csv' | 'xlsx'>('csv');
   const [filename, setFilename] = React.useState(() => suggestExportFilename(table.name, 'csv'));
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  // Le format choisi est gardé d'une ouverture à l'autre ; seul le nom suit la table.
+  const formatRef = React.useRef(format);
+  formatRef.current = format;
 
   React.useEffect(() => {
     if (open) {
       setSelected(new Set(table.columns.map((c) => c.id)));
-      setFilename(suggestExportFilename(table.name, 'csv'));
+      setFilename(suggestExportFilename(table.name, formatRef.current));
+      setError(null);
     }
   }, [open, table]);
+
+  const changeFormat = (next: 'csv' | 'xlsx') => {
+    setFormat(next);
+    setFilename((f) => f.replace(/\.(csv|xlsx)$/i, '') + '.' + next);
+  };
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -36,18 +49,33 @@ export function ExportDialog({ table, open, onOpenChange }: { table: EngineTable
     });
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const columns = table.columns.filter((c) => selected.has(c.id));
-    const csv = tableToCsvString(table, { delimiter, bom, columns });
-    downloadTextFile(filename, csv, 'text/csv;charset=utf-8;', bom);
-    onOpenChange(false);
+    if (format === 'csv') {
+      const csv = tableToCsvString(table, { delimiter, bom, columns });
+      downloadTextFile(filename, csv, 'text/csv;charset=utf-8;', bom);
+      onOpenChange(false);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const { writeXlsx, XLSX_MIME } = await import('@/lib/xlsx.ts');
+      const buffer = await writeXlsx(table, columns);
+      downloadBlob(filename, new Blob([buffer], { type: XLSX_MIME }));
+      onOpenChange(false);
+    } catch (err) {
+      setError(`Export Excel impossible : ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Exporter « {table.name} » en CSV</DialogTitle>
+          <DialogTitle>Exporter « {table.name} »</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -56,6 +84,20 @@ export function ExportDialog({ table, open, onOpenChange }: { table: EngineTable
             <Input value={filename} onChange={(e) => setFilename(e.target.value)} />
           </div>
 
+          <div className="flex gap-4 text-[12.5px]">
+            <label className="flex items-center gap-1.5">
+              <input type="radio" checked={format === 'csv'} onChange={() => changeFormat('csv')} /> CSV
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="radio" checked={format === 'xlsx'} onChange={() => changeFormat('xlsx')} /> Excel (.xlsx)
+            </label>
+          </div>
+
+          {format === 'xlsx' && (
+            <p className="text-[11.5px] text-text-faint">Les cellules sont écrites en texte : zéros initiaux et dates gardés tels quels.</p>
+          )}
+
+          {format === 'csv' && (
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-text-muted">Délimiteur</label>
@@ -76,6 +118,7 @@ export function ExportDialog({ table, open, onOpenChange }: { table: EngineTable
               UTF-8 avec BOM (recommandé pour Excel FR)
             </label>
           </div>
+          )}
 
           <div>
             <div className="mb-1 flex items-center justify-between">
@@ -105,8 +148,9 @@ export function ExportDialog({ table, open, onOpenChange }: { table: EngineTable
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
-          <Button onClick={handleExport} disabled={selected.size === 0 || !filename.trim()}>
-            Exporter
+          {error && <p className="mr-auto text-[12px] text-destructive">{error}</p>}
+          <Button onClick={() => void handleExport()} disabled={selected.size === 0 || !filename.trim() || busy}>
+            {busy ? 'Export…' : 'Exporter'}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -18,7 +18,8 @@ export interface ParseCsvOptions {
   delimiter?: string;
 }
 
-function dedupeColumnNames(names: string[]): string[] {
+/** En-têtes vides → « Colonne N », doublons → « nom (2) » ; partagé avec l'import Excel. */
+export function dedupeColumnNames(names: string[]): string[] {
   const seen = new Map<string, number>();
   return names.map((raw, i) => {
     const name = raw.trim() || `Colonne ${i + 1}`;

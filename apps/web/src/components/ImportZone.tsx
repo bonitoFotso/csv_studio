@@ -1,32 +1,41 @@
 import * as React from 'react';
-import { parseCsvFile } from '@/lib/csv.ts';
 import { parseCsvText } from '@csv-studio/core/csv.ts';
+import { fileToTables, IMPORT_ACCEPT, isImportableFile } from '@/lib/importFile.ts';
 import { createTableFromRows } from '@csv-studio/core/engine/table.ts';
 import { useWorkspace } from '@/state/workspace.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Badge } from '@/components/ui/badge.tsx';
 import { CsvStudioLogo } from '@/components/CsvStudioLogo.tsx';
 
-function tableNameFromFilename(filename: string): string {
-  return filename.replace(/\.[^.]+$/, '');
-}
-
 export function ImportZone({ onImported }: { onImported?: () => void }) {
   const { importTable } = useWorkspace();
   const [isDragging, setIsDragging] = React.useState(false);
   const [pasteOpen, setPasteOpen] = React.useState(false);
   const [pasteText, setPasteText] = React.useState('');
+  const [importError, setImportError] = React.useState<string | null>(null);
+  const [loading, setLoading] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const importFiles = async (files: FileList | File[]) => {
     let importedAny = false;
+    const errors: string[] = [];
+    setImportError(null);
+    setLoading(true);
     for (const file of Array.from(files)) {
-      if (!file.name.toLowerCase().endsWith('.csv') && !file.name.toLowerCase().endsWith('.txt')) continue;
-      const parsed = await parseCsvFile(file);
-      importTable(createTableFromRows(tableNameFromFilename(file.name), parsed.columnNames, parsed.rows));
-      importedAny = true;
+      if (!isImportableFile(file.name)) {
+        errors.push(`« ${file.name} » : format non pris en charge (CSV, TXT ou XLSX).`);
+        continue;
+      }
+      try {
+        for (const table of await fileToTables(file)) importTable(table);
+        importedAny = true;
+      } catch (err) {
+        errors.push(`« ${file.name} » : ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
-    if (importedAny) onImported?.();
+    setLoading(false);
+    if (errors.length > 0) setImportError(errors.join(' '));
+    if (importedAny && errors.length === 0) onImported?.();
   };
 
   const onDrop = (e: React.DragEvent) => {
@@ -38,7 +47,7 @@ export function ImportZone({ onImported }: { onImported?: () => void }) {
   const importPastedText = () => {
     if (!pasteText.trim()) return;
     const parsed = parseCsvText(pasteText);
-    importTable(createTableFromRows(`table collée ${new Date().toLocaleTimeString('fr-FR')}`, parsed.columnNames, parsed.rows));
+    importTable(createTableFromRows(`table collée ${new Date().toLocaleTimeString('fr-FR', { timeZone: 'Africa/Douala' })}`, parsed.columnNames, parsed.rows));
     setPasteText('');
     setPasteOpen(false);
     onImported?.();
@@ -62,7 +71,7 @@ export function ImportZone({ onImported }: { onImported?: () => void }) {
           isDragging ? 'border-text bg-surface-alt' : 'border-border'
         }`}
       >
-        <p className="text-sm text-text">Glissez-déposez un ou plusieurs fichiers CSV ici</p>
+        <p className="text-sm text-text">Glissez-déposez un ou plusieurs fichiers CSV ou Excel (.xlsx) ici</p>
         <p className="text-xs text-text-muted">ou</p>
         <div className="flex gap-2">
           <Button variant="accent" size="sm" onClick={() => fileInputRef.current?.click()}>
@@ -75,7 +84,7 @@ export function ImportZone({ onImported }: { onImported?: () => void }) {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".csv,text/csv,.txt"
+          accept={IMPORT_ACCEPT}
           multiple
           className="hidden"
           onChange={(e) => {
@@ -83,6 +92,9 @@ export function ImportZone({ onImported }: { onImported?: () => void }) {
             e.target.value = '';
           }}
         />
+
+        {loading && <p className="text-xs text-text-muted">Lecture du fichier…</p>}
+        {importError && <p className="text-xs text-destructive">{importError}</p>}
 
         {pasteOpen && (
           <div className="mt-2 w-full text-left">
