@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Pipeline, Recipe, Table } from '@csv-studio/core/engine/types.ts';
 import type { TableLink } from '@/lib/linkedTables.ts';
+import type { DisplayFormat } from '@/lib/displayFormat.ts';
 
 export interface StoredWorkspaceEntry {
   id: string;
@@ -12,6 +13,8 @@ export interface StoredWorkspaceEntry {
   auxiliaryTables: Record<string, Table>;
   /** Liens vivants vers d'autres onglets (absent sur les onglets enregistrés avant cette fonctionnalité). Champ non indexé : pas de nouvelle version de schéma Dexie. */
   linkedTables?: Record<string, TableLink>;
+  /** Formats d'affichage par colonne (absent sur les onglets plus anciens). Non indexé. */
+  columnFormats?: Record<string, DisplayFormat>;
   order: number;
   updatedAt: number;
 }

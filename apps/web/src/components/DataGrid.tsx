@@ -5,15 +5,25 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import type { ColumnId, Row, RowId, Table as EngineTable } from '@csv-studio/core/engine/types.ts';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
 import { cn } from '@/lib/utils.ts';
+import { formatForDisplay, type DisplayFormat } from '@/lib/displayFormat.ts';
 
 const ROW_HEIGHT = 28;
 const LEADING_COLUMNS = 3; // case à cocher de ligne + numéro de ligne + case à cocher de colonne, avant les colonnes réelles
 
-function Cell({ value }: { value: string }) {
+function Cell({ value, format }: { value: string; format?: DisplayFormat }) {
   if (value === '') {
     return (
       <span className="cell-empty" aria-label="valeur vide">
         vide
+      </span>
+    );
+  }
+  const shown = format ? formatForDisplay(value, format) : value;
+  if (shown !== value) {
+    // Affichage seulement : la donnée (et l'export) gardent la valeur d'origine, visible au survol.
+    return (
+      <span className="cell-value tabular-nums" title={value}>
+        {shown}
       </span>
     );
   }
@@ -22,11 +32,13 @@ function Cell({ value }: { value: string }) {
 
 function EditableCell({
   value,
+  format,
   isEditing,
   onStartEdit,
   onCommit,
 }: {
   value: string;
+  format?: DisplayFormat;
   isEditing: boolean;
   onStartEdit: () => void;
   onCommit: (value: string | null) => void;
@@ -40,7 +52,7 @@ function EditableCell({
   if (!isEditing) {
     return (
       <div className="w-full cursor-text" onDoubleClick={onStartEdit} title="Double-cliquer pour modifier">
-        <Cell value={value} />
+        <Cell value={value} format={format} />
       </div>
     );
   }
@@ -76,6 +88,10 @@ export interface DataGridProps {
   selectedRowIds: Set<RowId>;
   onToggleRow: (id: RowId) => void;
   onToggleAllRows: (ids: RowId[], select: boolean) => void;
+  /** Lignes en faute (étape « Contrôler les lignes ») : surlignées. */
+  flaggedRowIds?: Set<RowId>;
+  /** Format d'affichage par colonne (ex. montants en FCFA) — jamais appliqué à la donnée. */
+  columnFormats?: Record<ColumnId, DisplayFormat>;
 }
 
 export function DataGrid({
@@ -88,6 +104,8 @@ export function DataGrid({
   selectedRowIds,
   onToggleRow,
   onToggleAllRows,
+  flaggedRowIds,
+  columnFormats,
 }: DataGridProps) {
   const [editingCell, setEditingCell] = React.useState<{ rowId: RowId; columnId: ColumnId } | null>(null);
   const visibleColumns = React.useMemo(() => table.columns.filter((c) => !c.hidden), [table.columns]);
@@ -112,6 +130,7 @@ export function DataGrid({
             return (
               <EditableCell
                 value={value}
+                format={columnFormats?.[col.id]}
                 isEditing={isEditing}
                 onStartEdit={() => setEditingCell({ rowId, columnId: col.id })}
                 onCommit={(next) => {
@@ -124,7 +143,7 @@ export function DataGrid({
         }),
       ),
     ],
-    [visibleColumns, editingCell, onEditCell],
+    [visibleColumns, editingCell, onEditCell, columnFormats],
   );
 
   const reactTable = useReactTable({
@@ -257,15 +276,25 @@ export function DataGrid({
             {virtualRows.map((virtualRow) => {
               const row = rowModel.rows[virtualRow.index];
               const rowSelected = selectedRowIds.has(row.original.id);
+              const rowFlagged = flaggedRowIds?.has(row.original.id) ?? false;
               return (
                 <tr
                   key={row.id}
-                  className={cn('h-[28px]', virtualRow.index % 2 === 1 && 'bg-bg/40', rowSelected && 'bg-validated-bg/40')}
+                  className={cn(
+                    'h-[28px]',
+                    virtualRow.index % 2 === 1 && 'bg-bg/40',
+                    rowFlagged && 'bg-destructive-bg/70',
+                    rowSelected && 'bg-validated-bg/40',
+                  )}
                 >
                   {row.getVisibleCells().map((cell) => {
                     if (cell.column.id === '__row_number') {
                       return (
-                        <td key={cell.id} className="border-b border-r border-border px-2 py-1 text-text-faint">
+                        <td
+                          key={cell.id}
+                          className={cn('border-b border-r border-border px-2 py-1 text-text-faint', rowFlagged && 'border-l-2 border-l-destructive text-destructive')}
+                          title={rowFlagged ? 'Ligne en faute (voir la colonne de contrôle)' : undefined}
+                        >
                           {virtualRow.index + 1}
                         </td>
                       );

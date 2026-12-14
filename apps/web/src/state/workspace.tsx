@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { createId } from '@csv-studio/core/engine/ids.ts';
 import { createPipeline } from '@csv-studio/core/engine/pipeline.ts';
-import type { OperationReport, Pipeline, Table } from '@csv-studio/core/engine/types.ts';
+import type { ColumnId, OperationReport, Pipeline, Table } from '@csv-studio/core/engine/types.ts';
 import {
   deleteProject,
   deleteWorkspaceEntry,
@@ -18,6 +18,7 @@ import {
 import { syncWorkspaceEntries } from '@/state/persistWorkspace.ts';
 import { workerClient } from '@/worker/client.ts';
 import { buildReplayJob, dependencyRefs, dependsOn as dependsOnEntry, refsKey, type BrokenLink, type ReplayJob, type TableLink } from '@/lib/linkedTables.ts';
+import type { DisplayFormat } from '@/lib/displayFormat.ts';
 import { LoadingScreen } from '@/components/ui/loading-screen.tsx';
 
 export type { ProjectTask };
@@ -37,6 +38,8 @@ export interface WorkspaceEntry {
    * servant que de repli s'il a été fermé. Voir `lib/linkedTables.ts`.
    */
   linkedTables: Record<string, TableLink>;
+  /** Format d'affichage par colonne (ex. FCFA) — préférence de lecture, jamais appliquée à la donnée ni à l'export. */
+  columnFormats: Record<ColumnId, DisplayFormat>;
 }
 
 export interface Project {
@@ -66,6 +69,7 @@ type Action =
   | { type: 'SET_PIPELINE'; id: string; pipeline: Pipeline }
   | { type: 'SET_AUXILIARY_TABLE'; id: string; table: Table }
   | { type: 'SET_TABLE_LINK'; id: string; auxTableId: string; link: TableLink | null }
+  | { type: 'SET_COLUMN_FORMAT'; id: string; columnIds: ColumnId[]; format: DisplayFormat | null }
   | { type: 'CREATE_PROJECT'; name: string }
   | { type: 'RENAME_PROJECT'; id: string; name: string }
   | { type: 'SET_PROJECT_OBJECTIVE'; id: string; objective: string }
@@ -108,6 +112,7 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
           pipeline: stored.pipeline,
           auxiliaryTables: stored.auxiliaryTables,
           linkedTables: stored.linkedTables ?? {},
+          columnFormats: stored.columnFormats ?? {},
         };
       }
       const order = sortedEntries.map((s) => s.id);
@@ -149,6 +154,7 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
         pipeline: createPipeline(action.table.id),
         auxiliaryTables: {},
         linkedTables: {},
+        columnFormats: {},
       };
       return {
         ...state,
@@ -195,6 +201,16 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
       const { [action.auxTableId]: _previous, ...others } = entry.linkedTables;
       const linkedTables = action.link ? { ...others, [action.auxTableId]: action.link } : others;
       return { ...state, entries: { ...state.entries, [action.id]: { ...entry, linkedTables } } };
+    }
+    case 'SET_COLUMN_FORMAT': {
+      const entry = state.entries[action.id];
+      if (!entry) return state;
+      const columnFormats = { ...entry.columnFormats };
+      for (const columnId of action.columnIds) {
+        if (action.format) columnFormats[columnId] = action.format;
+        else delete columnFormats[columnId];
+      }
+      return { ...state, entries: { ...state.entries, [action.id]: { ...entry, columnFormats } } };
     }
     case 'CREATE_PROJECT': {
       const project = freshProject(action.name);
@@ -392,6 +408,7 @@ export function useWorkspace() {
     setPipeline: (id: string, pipeline: Pipeline) => dispatch({ type: 'SET_PIPELINE', id, pipeline }),
     setAuxiliaryTable: (id: string, table: Table) => dispatch({ type: 'SET_AUXILIARY_TABLE', id, table }),
     setTableLink: (id: string, auxTableId: string, link: TableLink | null) => dispatch({ type: 'SET_TABLE_LINK', id, auxTableId, link }),
+    setColumnFormat: (id: string, columnIds: ColumnId[], format: DisplayFormat | null) => dispatch({ type: 'SET_COLUMN_FORMAT', id, columnIds, format }),
     /** Tous les onglets ouverts, tous projets confondus, dans l'ordre des projets puis des onglets — pour choisir un second fichier parmi eux. */
     allTables: state.projectOrder.flatMap((projectId) =>
       state.order

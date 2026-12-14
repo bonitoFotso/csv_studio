@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { BarChart3, Copy, Download, FileText, Filter, FolderOpen, Link2, ListPlus, Save, Sigma, Sparkles } from 'lucide-react';
+import { AlertTriangle, BarChart3, Copy, Download, FileText, Filter, FolderOpen, Link2, ListPlus, Save, Sigma, Sparkles } from 'lucide-react';
 import { addStep, createOperation, updateStepParams } from '@csv-studio/core/engine/pipeline.ts';
 import { buildAssistantProfileExport } from '@csv-studio/core/engine/assistantExport.ts';
 import type { ReorderColumnsParams } from '@csv-studio/core/engine/operations/reorderColumns.ts';
@@ -17,6 +17,7 @@ import { ExportDialog } from '@/components/ExportDialog.tsx';
 import { ColumnToolbar } from '@/components/columns/ColumnToolbar.tsx';
 import { RowToolbar } from '@/components/rows/RowToolbar.tsx';
 import { AddColumnMenu } from '@/components/columns/AddColumnMenu.tsx';
+import { TransformMenu } from '@/components/transform/TransformMenu.tsx';
 import { FilterBuilderDialog } from '@/components/filters/FilterBuilderDialog.tsx';
 import { DuplicatesDialog } from '@/components/duplicates/DuplicatesDialog.tsx';
 import { EnrichJoinDialog } from '@/components/join/EnrichJoinDialog.tsx';
@@ -36,6 +37,7 @@ function Workspace() {
   const active = useActiveTable();
   const [importOpen, setImportOpen] = React.useState(tables.length === 0);
   const [exportOpen, setExportOpen] = React.useState(false);
+  const [exportFlaggedOnly, setExportFlaggedOnly] = React.useState(false);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [duplicatesOpen, setDuplicatesOpen] = React.useState(false);
   const [joinOpen, setJoinOpen] = React.useState(false);
@@ -65,6 +67,27 @@ function Workspace() {
   React.useEffect(() => {
     setImportOpen(false);
   }, [activeProjectId]);
+
+  // Lignes en faute selon la dernière étape « Contrôler les lignes » active, restreintes aux lignes
+  // encore présentes (une étape posée ensuite peut en avoir filtré).
+  const flaggedRowIds = React.useMemo(() => {
+    if (!active) return new Set<RowId>();
+    const { steps, cursor } = active.entry.pipeline;
+    for (let i = Math.min(cursor, steps.length) - 1; i >= 0; i--) {
+      if (steps[i].operation.type !== 'validate_rows' || !steps[i].operation.enabled) continue;
+      const ids = new Set(active.reportsByIndex.get(i)?.affectedRowIds ?? []);
+      return new Set(active.displayTable.rows.filter((r) => ids.has(r.id)).map((r) => r.id));
+    }
+    return new Set<RowId>();
+  }, [active]);
+
+  const flaggedTable = React.useMemo(
+    () =>
+      active && flaggedRowIds.size > 0
+        ? { ...active.displayTable, name: `${active.displayTable.name} - a corriger`, rows: active.displayTable.rows.filter((r) => flaggedRowIds.has(r.id)) }
+        : null,
+    [active, flaggedRowIds],
+  );
 
   const editCell = (rowId: RowId, columnId: ColumnId, value: string) => {
     if (!active) return;
@@ -123,7 +146,14 @@ function Workspace() {
                   <BarChart3 size={14} />
                   Graphique
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setExportFlaggedOnly(false);
+                    setExportOpen(true);
+                  }}
+                >
                   <Download size={14} />
                   Exporter
                 </Button>
@@ -158,6 +188,12 @@ function Workspace() {
 
             <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
               <AddColumnMenu entryId={active.entry.id} table={active.displayTable} pipeline={active.entry.pipeline} />
+              <TransformMenu
+                entryId={active.entry.id}
+                table={active.displayTable}
+                pipeline={active.entry.pipeline}
+                selectedColumnIds={selectedColumnIds}
+              />
               <div className="h-5 w-px bg-border" />
               <ColumnToolbar
                 entryId={active.entry.id}
@@ -165,8 +201,29 @@ function Workspace() {
                 pipeline={active.entry.pipeline}
                 selectedColumnIds={selectedColumnIds}
                 onClearSelection={() => setSelectedColumnIds(new Set())}
+                columnFormats={active.entry.columnFormats}
               />
             </div>
+
+            {flaggedTable && (
+              <div className="flex items-center gap-2 border-b border-border bg-destructive-bg/60 px-3 py-1.5 text-[12px]">
+                <AlertTriangle size={14} className="text-destructive" />
+                <span className="flex-1">
+                  {flaggedTable.rows.length} ligne{flaggedTable.rows.length > 1 ? 's' : ''} en faute sur {active.displayTable.rows.length} — détail
+                  dans la colonne de contrôle.
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setExportFlaggedOnly(true);
+                    setExportOpen(true);
+                  }}
+                >
+                  <Download size={13} /> Exporter les lignes à corriger
+                </Button>
+              </div>
+            )}
 
             {active.brokenLinks.length > 0 && (
               <div className="space-y-1 border-b border-border bg-surface-alt px-3 py-1.5 text-[12px]">
@@ -236,6 +293,8 @@ function Workspace() {
                     setPipeline(active.entry.id, addStep(active.entry.pipeline, operation));
                   }}
                   onEditCell={editCell}
+                  flaggedRowIds={flaggedRowIds}
+                  columnFormats={active.entry.columnFormats}
                   selectedRowIds={selectedRowIds}
                   onToggleRow={(id) =>
                     setSelectedRowIds((prev) => {
@@ -262,7 +321,11 @@ function Workspace() {
               </div>
             </div>
 
-            <ExportDialog table={active.displayTable} open={exportOpen} onOpenChange={setExportOpen} />
+            <ExportDialog
+              table={exportFlaggedOnly && flaggedTable ? flaggedTable : active.displayTable}
+              open={exportOpen}
+              onOpenChange={setExportOpen}
+            />
             <FilterBuilderDialog
               entryId={active.entry.id}
               table={active.displayTable}

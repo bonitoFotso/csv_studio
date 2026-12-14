@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ArrowDownAZ, Copy, Eye, EyeOff, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDownAZ, Banknote, Copy, Eye, EyeOff, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { addStep, createOperation } from '@csv-studio/core/engine/pipeline.ts';
 import type { ColumnId, Pipeline, Table as EngineTable } from '@csv-studio/core/engine/types.ts';
 import type { RenameColumnsParams } from '@csv-studio/core/engine/operations/renameColumns.ts';
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { ConfirmDialog } from '@/components/ui/confirm-dialog.tsx';
 import { NormalizeDialog } from '@/components/columns/NormalizeDialog.tsx';
 import { SortDialog } from '@/components/columns/SortDialog.tsx';
+import type { DisplayFormat } from '@/lib/displayFormat.ts';
 
 export interface ColumnToolbarProps {
   entryId: string;
@@ -21,10 +22,11 @@ export interface ColumnToolbarProps {
   pipeline: Pipeline;
   selectedColumnIds: Set<ColumnId>;
   onClearSelection: () => void;
+  columnFormats: Record<ColumnId, DisplayFormat>;
 }
 
-export function ColumnToolbar({ entryId, table, pipeline, selectedColumnIds, onClearSelection }: ColumnToolbarProps) {
-  const { setPipeline } = useWorkspace();
+export function ColumnToolbar({ entryId, table, pipeline, selectedColumnIds, onClearSelection, columnFormats }: ColumnToolbarProps) {
+  const { setPipeline, setColumnFormat } = useWorkspace();
   const [renameOpen, setRenameOpen] = React.useState(false);
   const [duplicateOpen, setDuplicateOpen] = React.useState(false);
   const [dropOpen, setDropOpen] = React.useState(false);
@@ -34,6 +36,7 @@ export function ColumnToolbar({ entryId, table, pipeline, selectedColumnIds, onC
   const selectedIds = [...selectedColumnIds].filter((id) => table.columns.some((c) => c.id === id));
   const selectedColumns = table.columns.filter((c) => selectedColumnIds.has(c.id));
   const count = selectedColumns.length;
+  const allXaf = selectedIds.length > 0 && selectedIds.every((id) => columnFormats[id] === 'xaf');
 
   const append = (operation: ReturnType<typeof createOperation>) => setPipeline(entryId, addStep(pipeline, operation));
 
@@ -74,6 +77,14 @@ export function ColumnToolbar({ entryId, table, pipeline, selectedColumnIds, onC
       </Button>
       <Button variant="outline" size="sm" onClick={() => applyHide(false)}>
         <Eye size={13} /> Afficher
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        title="Affiche les montants en francs CFA (1 250 000 FCFA). La donnée et l'export ne changent pas."
+        onClick={() => setColumnFormat(entryId, selectedIds, allXaf ? null : 'xaf')}
+      >
+        <Banknote size={13} /> {allXaf ? 'Retirer FCFA' : 'Afficher en FCFA'}
       </Button>
       <Button variant="outline" size="sm" onClick={() => setNormalizeOpen(true)}>
         <Sparkles size={13} /> Normaliser
