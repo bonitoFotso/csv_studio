@@ -27,6 +27,8 @@ export function SplitColumnDialog({
   const [separator, setSeparator] = React.useState(',');
   const [pattern, setPattern] = React.useState('');
   const [names, setNames] = React.useState<string[]>(['', '']);
+  // Tant que l'utilisateur n'a pas renommé les nouvelles colonnes, leurs noms suivent la colonne choisie.
+  const [namesTouched, setNamesTouched] = React.useState(false);
   const [keepOriginal, setKeepOriginal] = React.useState(true);
   const [trim, setTrim] = React.useState(true);
 
@@ -39,6 +41,7 @@ export function SplitColumnDialog({
     setSeparator(',');
     setPattern('');
     setNames([`${name} 1`, `${name} 2`]);
+    setNamesTouched(false);
     setKeepOriginal(true);
     setTrim(true);
   }, [open, initialColumnIds, table.columns]);
@@ -81,7 +84,16 @@ export function SplitColumnDialog({
         </DialogHeader>
         <div className="space-y-3">
           <Field label="Colonne à découper">
-            <ColumnSelect columns={table.columns} value={columnId} onChange={setColumnId} />
+            <ColumnSelect
+              columns={table.columns}
+              value={columnId}
+              onChange={(id) => {
+                setColumnId(id);
+                if (namesTouched) return;
+                const name = table.columns.find((c) => c.id === id)?.name ?? 'partie';
+                setNames((prev) => prev.map((_, i) => `${name} ${i + 1}`));
+              }}
+            />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Découper sur">
@@ -104,13 +116,26 @@ export function SplitColumnDialog({
             <div className="space-y-1.5">
               {names.map((n, i) => (
                 <div key={i} className="flex gap-1.5">
-                  <Input value={n} onChange={(e) => setNames(names.map((x, j) => (j === i ? e.target.value : x)))} />
+                  <Input
+                    value={n}
+                    onChange={(e) => {
+                      setNamesTouched(true);
+                      setNames(names.map((x, j) => (j === i ? e.target.value : x)));
+                    }}
+                  />
                   <Button variant="ghost" size="sm" disabled={names.length === 1} onClick={() => setNames(names.filter((_, j) => j !== i))} aria-label="Retirer">
                     <X size={13} />
                   </Button>
                 </div>
               ))}
-              <Button variant="outline" size="sm" onClick={() => setNames([...names, `partie ${names.length + 1}`])}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const base = table.columns.find((c) => c.id === columnId)?.name ?? 'partie';
+                  setNames([...names, `${base} ${names.length + 1}`]);
+                }}
+              >
                 <Plus size={13} /> Ajouter une colonne
               </Button>
             </div>

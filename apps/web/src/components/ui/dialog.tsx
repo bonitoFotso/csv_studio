@@ -29,6 +29,8 @@ export function Dialog({ open, onOpenChange, children }: DialogProps) {
 export function DialogContent({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
+      role="dialog"
+      aria-modal="true"
       className={cn(
         'max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-xl',
         className,
