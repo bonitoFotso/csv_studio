@@ -83,7 +83,7 @@ export const splitColumnDefinition: OperationDefinition<SplitColumnParams> = {
     if (unmatched > 0) notes.push(`${unmatched} valeur(s) ne correspondent pas au motif : nouvelles colonnes laissées vides.`);
     return {
       table: { ...table, columns, rows },
-      report: makeReport({ rowsIn: table.rows.length, rowsOut: rows.length, unmatched: params.mode === 'pattern' ? unmatched : undefined, notes }),
+      report: makeReport({ rowsIn: table.rows.length, rowsOut: rows.length, notes }),
     };
   },
 

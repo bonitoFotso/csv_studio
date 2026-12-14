@@ -142,7 +142,7 @@ export const validateRowsDefinition: OperationDefinition<ValidateRowsParams> = {
     });
     return {
       table: { ...table, columns: [...table.columns, { id: outId, name: params.columnName, hidden: false }], rows },
-      report: makeReport({ rowsIn: table.rows.length, rowsOut: rows.length, unmatched: faulty.length, notes, affectedRowIds: faulty }),
+      report: makeReport({ rowsIn: table.rows.length, rowsOut: rows.length, notes, affectedRowIds: faulty }),
     };
   },
 

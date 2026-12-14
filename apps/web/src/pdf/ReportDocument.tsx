@@ -155,6 +155,7 @@ function DraftTraceabilityBlock({ traceability }: { traceability: ReportTraceabi
           {!s.enabled ? ' (désactivée)' : ''} — {s.rowsIn.toLocaleString('fr-FR')} → {s.rowsOut.toLocaleString('fr-FR')} lignes
           {s.unmatched !== undefined ? `, ${s.unmatched} non appariée(s)` : ''}
           {s.ambiguous !== undefined ? `, ${s.ambiguous} ambiguë(s)` : ''}
+          {s.note ? ` — pourquoi : ${s.note}` : ''}
         </Text>
       ))}
       <Text style={styles.draftTraceLine}>

@@ -30,7 +30,8 @@ describe('format_dates', () => {
     const { table: out, report } = getOperationDefinition('format_dates').apply(table, params, ctx());
     expect(out.rows.map((r) => r.cells[params.columnIds[0]])).toEqual(['2026-03-05', 'demain', '', '2026-12-01']);
     expect(report.rowsModified).toBe(1);
-    expect(report.unmatched).toBe(1);
+    expect(report.notes).toEqual([expect.stringMatching(/^1 valeur/)]);
+    expect(report.unmatched).toBeUndefined();
     expect(roundTrip('format_dates', params, table)).toEqual(params);
   });
 });

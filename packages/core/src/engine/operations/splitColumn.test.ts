@@ -41,7 +41,8 @@ describe('split_column', () => {
     expect(cell(out, 0, 'Indicatif')).toBe('237');
     expect(cell(out, 0, 'Numéro')).toBe('699112233');
     expect(cell(out, 1, 'Indicatif')).toBe('');
-    expect(report.unmatched).toBe(1);
+    expect(report.notes).toEqual([expect.stringMatching(/^1 valeur/)]);
+    expect(report.unmatched).toBeUndefined();
   });
 
   it('refuse un motif invalide avec un message lisible', () => {

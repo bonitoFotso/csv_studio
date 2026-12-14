@@ -9,6 +9,8 @@ export interface TraceabilitySourceFile {
 export interface TraceabilityStep {
   index: number;
   label: string;
+  /** Note libre posée par l'utilisateur sur l'étape. */
+  note?: string;
   enabled: boolean;
   rowsIn: number;
   rowsOut: number;
@@ -66,6 +68,7 @@ export function buildTraceability(
     return {
       index: i,
       label: step.operation.label ?? operationLabel(step.operation.type),
+      note: step.operation.note,
       enabled: step.operation.enabled,
       rowsIn: report?.rowsIn ?? 0,
       rowsOut: report?.rowsOut ?? 0,

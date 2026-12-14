@@ -18,6 +18,7 @@ export function buildRecipe(name: string, sourceTable: Table, pipeline: Pipeline
     return {
       type: step.operation.type,
       label: step.operation.label,
+      note: step.operation.note,
       enabled: step.operation.enabled,
       params,
       secondary: secondary ? { tableName: secondary.tableName, expectedColumns: secondary.columnNames } : undefined,
@@ -113,6 +114,7 @@ export function instantiateRecipe(
     const params = def.rebind(recipeStep.params, nameToId, rebindCtx);
     const operation = createOperation(recipeStep.type, params, recipeStep.label);
     operation.enabled = recipeStep.enabled;
+    if (recipeStep.note) operation.note = recipeStep.note;
     pipeline = addStep(pipeline, operation);
   });
 

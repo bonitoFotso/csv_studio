@@ -25,6 +25,17 @@ export function updateStepParams(pipeline: Pipeline, stepId: string, params: unk
   return { ...pipeline, steps };
 }
 
+/** Pose (ou retire, si vide) la note libre d'une étape. */
+export function setStepNote(pipeline: Pipeline, stepId: string, note: string): Pipeline {
+  const trimmed = note.trim();
+  const steps = pipeline.steps.map((s) => {
+    if (s.operation.id !== stepId) return s;
+    const { note: _previous, ...operation } = s.operation;
+    return { ...s, operation: trimmed ? { ...operation, note: trimmed } : operation };
+  });
+  return { ...pipeline, steps };
+}
+
 export function setStepEnabled(pipeline: Pipeline, stepId: string, enabled: boolean): Pipeline {
   const steps = pipeline.steps.map((s) => (s.operation.id === stepId ? { operation: { ...s.operation, enabled } } : s));
   return { ...pipeline, steps };

@@ -47,6 +47,7 @@ export function buildPipelineReportText(sourceTable: Table, pipeline: Pipeline, 
     const report = reportsByIndex.get(i);
     lines.push('');
     lines.push(`Étape ${i + 1} — ${label}${status}`);
+    if (step.operation.note) lines.push(`  pourquoi : ${step.operation.note}`);
     if (report) {
       lines.push(`  lignes en entrée : ${report.rowsIn}`);
       lines.push(`  lignes en sortie : ${report.rowsOut}`);

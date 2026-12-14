@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { registerAllOperations } from './operations/index.ts';
 import { createTableFromRows, getColumnId } from './table.ts';
-import { addStep, createOperation, createPipeline } from './pipeline.ts';
+import { addStep, createOperation, createPipeline, setStepNote } from './pipeline.ts';
+import { buildPipelineReportText } from '../report.ts';
 import { buildRecipe, instantiateRecipe, mappingIsComplete, suggestColumnMapping } from './recipe.ts';
 import { replay } from './replay.ts';
 import type { NormalizeColumnsParams } from './operations/normalizeColumns.ts';
@@ -132,5 +133,27 @@ describe('Recipe', () => {
 
     const left2 = createTableFromRows('candidats2', ['id'], [{ id: '1' }]);
     expect(() => instantiateRecipe(recipe, left2, { id: 'id' })).toThrow(/[Ff]ichier secondaire/);
+  });
+});
+
+describe('Note d\'étape', () => {
+  it('setStepNote pose, nettoie et retire la note ; elle survit à la recette et apparaît dans le rapport', () => {
+    const table = createTableFromRows('t', ['a'], [{ a: '1' }]);
+    let pipeline = addStep(createPipeline(table.id), createOperation('drop_columns', { columnIds: [getColumnId(table, 'a')] } satisfies DropColumnsParams));
+    const stepId = pipeline.steps[0].operation.id;
+
+    pipeline = setStepNote(pipeline, stepId, '  colonne inutile pour le jury  ');
+    expect(pipeline.steps[0].operation.note).toBe('colonne inutile pour le jury');
+
+    const recipe = buildRecipe('r', table, pipeline);
+    expect(recipe.steps[0].note).toBe('colonne inutile pour le jury');
+    const { pipeline: again } = instantiateRecipe(recipe, table, { a: 'a' });
+    expect(again.steps[0].operation.note).toBe('colonne inutile pour le jury');
+
+    const text = buildPipelineReportText(table, pipeline, new Map());
+    expect(text).toContain('pourquoi : colonne inutile pour le jury');
+
+    pipeline = setStepNote(pipeline, stepId, '   ');
+    expect('note' in pipeline.steps[0].operation).toBe(false);
   });
 });

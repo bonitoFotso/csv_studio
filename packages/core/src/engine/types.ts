@@ -60,6 +60,8 @@ export interface Operation<P = unknown> {
   id: string;
   type: OperationType;
   label?: string;
+  /** Note libre de l'utilisateur (pourquoi cette étape) — reprise dans le rapport, le PDF et les recettes, jamais interprétée. */
+  note?: string;
   enabled: boolean;
   params: P;
 }
@@ -140,6 +142,7 @@ export interface Recipe {
   steps: Array<{
     type: OperationType;
     label?: string;
+    note?: string;
     enabled: boolean;
     params: unknown;
     /** Si cette étape référence un second fichier (enrich_join) : son nom d'origine et ses colonnes attendues. */

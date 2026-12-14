@@ -48,7 +48,7 @@ export const formatDatesDefinition: OperationDefinition<FormatDatesParams> = {
     const notes = unparsed > 0 ? [`${unparsed} valeur(s) non reconnue(s) comme date, laissée(s) intacte(s).`] : [];
     return {
       table: { ...table, rows },
-      report: makeReport({ rowsIn: table.rows.length, rowsOut: rows.length, rowsModified, unmatched: unparsed, notes }),
+      report: makeReport({ rowsIn: table.rows.length, rowsOut: rows.length, rowsModified, notes }),
     };
   },
 

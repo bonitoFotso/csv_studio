@@ -36,7 +36,8 @@ describe('validate_rows', () => {
     expect(out.rows[1].cells[ctl]).toBe('nom : obligatoire ; tel : 9 caractères attendus ; montant : entier au moins 0 attendu ; naissance : date attendue (JJ/MM/AAAA ou AAAA-MM-JJ)');
     expect(out.rows[2].cells[ctl]).toBe('montant : entier au moins 0 attendu ; statut : valeur hors liste (actif, inactif)');
     expect(report.affectedRowIds).toEqual(table.rows.map((r) => r.id));
-    expect(report.unmatched).toBe(4);
+    expect(report.notes[0]).toBe('4 ligne(s) en faute sur 4.');
+    expect(report.unmatched).toBeUndefined();
   });
 
   it('round-trip', () => {
