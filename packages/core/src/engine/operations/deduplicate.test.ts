@@ -82,4 +82,57 @@ describe('deduplicate', () => {
     const rebuilt = def.rebind(portable, { nom: getColumnId(table, 'nom'), tel: getColumnId(table, 'tel') });
     expect(rebuilt).toEqual(params);
   });
+
+  it('règles par colonne : la ligne gardée prend « oui » si un doublon a « oui »', () => {
+    const table = createTableFromRows('t', ['nom', 'inscrit'], [
+      { nom: 'Fotso', inscrit: 'non' },
+      { nom: 'Kamga', inscrit: 'non' },
+      { nom: 'Fotso', inscrit: 'oui' },
+    ]);
+    const def = getOperationDefinition('deduplicate');
+    const inscritId = getColumnId(table, 'inscrit');
+    const params: DeduplicateParams = {
+      keyColumnIds: [getColumnId(table, 'nom')],
+      mode: 'exact',
+      action: 'keep_first',
+      columnRules: [{ columnId: inscritId, rule: { kind: 'priority', values: ['oui', 'non'] } }],
+    };
+    const { table: out, report } = def.apply(table, params, {} as any);
+    expect(out.rows.map((r) => r.cells[inscritId])).toEqual(['oui', 'non']);
+    expect(out.rows[0].id).toBe(table.rows[0].id);
+    expect(report.rowsModified).toBe(1);
+    expect(table.rows[0].cells[inscritId]).toBe('non');
+  });
+
+  it('colonne de comptage : taille du groupe d\'origine, 1 pour une ligne unique, id déterministe', () => {
+    const table = sampleTable();
+    const def = getOperationDefinition('deduplicate');
+    const params: DeduplicateParams = { keyColumnIds: [getColumnId(table, 'nom')], mode: 'exact', action: 'keep_first', countColumnName: 'nb_doublons' };
+    let n = 0;
+    const { table: out } = def.apply(table, params, { newColumnId: () => `step:c${n++}` } as any);
+    const countCol = out.columns.find((c) => c.name === 'nb_doublons')!;
+    expect(countCol.id).toBe('step:c0');
+    expect(out.rows.map((r) => r.cells[countCol.id])).toEqual(['2', '1']);
+  });
+
+  it('round-trip toPortable/rebind avec critère, règles, valeurs forcées et comptage', () => {
+    const table = sampleTable();
+    const def = getOperationDefinition('deduplicate');
+    const nomId = getColumnId(table, 'nom');
+    const telId = getColumnId(table, 'tel');
+    const params: DeduplicateParams = {
+      keyColumnIds: [nomId],
+      mode: 'normalized',
+      action: 'keep_by_column',
+      keepBy: { columnId: telId, valueType: 'number', direction: 'max' },
+      columnRules: [{ columnId: telId, rule: { kind: 'concat_distinct', separator: ' ; ' } }],
+      cellOverrides: [{ groupKey: 'FOTSO', columnId: telId, value: '699000000' }],
+      countColumnName: 'nb',
+    };
+    const portable = def.toPortable(params, table, {} as any);
+    expect(portable.columnNames.sort()).toEqual(['nom', 'tel']);
+    expect(JSON.stringify(portable.params)).not.toContain(telId);
+    const rebuilt = def.rebind(portable.params, { nom: nomId, tel: telId });
+    expect(rebuilt).toEqual(params);
+  });
 });

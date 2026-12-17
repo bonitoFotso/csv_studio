@@ -1,5 +1,7 @@
+import { parseDateTimestamp } from './dateParse.ts';
 import { normalizeForComparison } from './normalize.ts';
-import type { ColumnId, Row, Table } from './types.ts';
+import { formatComputedNumber, parseTolerantNumber } from './numberParse.ts';
+import type { ColumnId, Row, RowId, Table } from './types.ts';
 
 export type DedupMode = 'exact' | 'normalized';
 
@@ -79,4 +81,262 @@ export function columnsThatDiffer(rows: Row[], columnIds: ColumnId[]): Set<Colum
     if (rows.some((r) => (r.cells[id] ?? '') !== first)) differing.add(id);
   }
   return differing;
+}
+
+// ---------------------------------------------------------------------------
+// Règles de fusion par colonne et résolution d'un groupe (partagées par l'opération `deduplicate`
+// et par l'aperçu de l'écran de revue : une seule implémentation, jamais recalculée côté UI).
+// ---------------------------------------------------------------------------
+
+/**
+ * Règle qui décide de la valeur d'une colonne dans la ligne gardée d'un groupe de doublons.
+ * Toutes les règles renvoient une valeur **existante** du groupe, telle qu'écrite (jamais
+ * reformatée), sauf `sum` (valeur calculée) et `concat_distinct` (assemblage de valeurs existantes).
+ * Une règle qui ne trouve rien d'applicable (aucun nombre lisible, aucune valeur prioritaire
+ * présente…) laisse la valeur de la ligne gardée telle quelle.
+ */
+export type MergeRule =
+  | { kind: 'priority'; values: string[] }
+  | { kind: 'first_nonempty' }
+  | { kind: 'last_nonempty' }
+  | { kind: 'max_number' }
+  | { kind: 'min_number' }
+  | { kind: 'sum' }
+  | { kind: 'latest_date' }
+  | { kind: 'earliest_date' }
+  | { kind: 'longest' }
+  | { kind: 'most_frequent' }
+  | { kind: 'concat_distinct'; separator: string };
+
+export type MergeRuleKind = MergeRule['kind'];
+
+export interface ColumnMergeRule {
+  columnId: ColumnId;
+  rule: MergeRule;
+}
+
+/** Critère de choix de la ligne gardée (action `keep_by_column`). */
+export interface KeepByCriterion {
+  columnId: ColumnId;
+  valueType: 'number' | 'date';
+  direction: 'max' | 'min';
+}
+
+/** Valeur forcée à la main pour une cellule d'un groupe précis (clic dans l'écran de revue). */
+export interface CellOverride {
+  groupKey: string;
+  columnId: ColumnId;
+  value: string;
+}
+
+function numericValue(v: string): number | null {
+  return parseTolerantNumber(v);
+}
+
+function dateValue(v: string): number | null {
+  const t = parseDateTimestamp(v);
+  return Number.isNaN(t) ? null : t;
+}
+
+/** Valeur extrême selon `read` ; à égalité, la première rencontrée. `null` si aucune valeur lisible. */
+function pickExtreme(values: string[], read: (v: string) => number | null, direction: 'max' | 'min'): string | null {
+  let best: string | null = null;
+  let bestN = 0;
+  for (const v of values) {
+    const n = read(v);
+    if (n === null) continue;
+    if (best === null || (direction === 'max' ? n > bestN : n < bestN)) {
+      best = v;
+      bestN = n;
+    }
+  }
+  return best;
+}
+
+/** Applique une règle aux valeurs d'une colonne dans l'ordre du groupe ; `null` = garder la valeur actuelle. */
+export function applyMergeRule(values: string[], rule: MergeRule): string | null {
+  const nonEmpty = values.filter((v) => v.trim() !== '');
+  switch (rule.kind) {
+    case 'priority': {
+      const normalized = nonEmpty.map((v) => [normalizeForComparison(v), v] as const);
+      for (const wanted of rule.values) {
+        const key = normalizeForComparison(wanted);
+        const hit = normalized.find(([n]) => n === key);
+        if (hit) return hit[1];
+      }
+      return null;
+    }
+    case 'first_nonempty':
+      return nonEmpty[0] ?? null;
+    case 'last_nonempty':
+      return nonEmpty.length > 0 ? nonEmpty[nonEmpty.length - 1] : null;
+    case 'max_number':
+      return pickExtreme(nonEmpty, numericValue, 'max');
+    case 'min_number':
+      return pickExtreme(nonEmpty, numericValue, 'min');
+    case 'latest_date':
+      return pickExtreme(nonEmpty, dateValue, 'max');
+    case 'earliest_date':
+      return pickExtreme(nonEmpty, dateValue, 'min');
+    case 'sum': {
+      let total = 0;
+      let any = false;
+      for (const v of nonEmpty) {
+        const n = numericValue(v);
+        if (n === null) continue;
+        total += n;
+        any = true;
+      }
+      return any ? formatComputedNumber(total) : null;
+    }
+    case 'longest': {
+      let best: string | null = null;
+      for (const v of nonEmpty) if (best === null || v.trim().length > best.trim().length) best = v;
+      return best;
+    }
+    case 'most_frequent': {
+      const counts = new Map<string, { value: string; count: number }>();
+      for (const v of nonEmpty) {
+        const key = normalizeForComparison(v);
+        const entry = counts.get(key);
+        if (entry) entry.count++;
+        else counts.set(key, { value: v, count: 1 });
+      }
+      let best: { value: string; count: number } | null = null;
+      for (const entry of counts.values()) if (best === null || entry.count > best.count) best = entry;
+      return best?.value ?? null;
+    }
+    case 'concat_distinct': {
+      const seen = new Set<string>();
+      const parts: string[] = [];
+      for (const v of nonEmpty) {
+        const key = normalizeForComparison(v);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        parts.push(v.trim());
+      }
+      return parts.length > 0 ? parts.join(rule.separator) : null;
+    }
+  }
+}
+
+/** Ligne dont la colonne du critère est la plus grande/petite ; les valeurs illisibles perdent, à égalité la première. */
+export function rowByCriterion(rows: Row[], criterion: KeepByCriterion): Row {
+  const read = criterion.valueType === 'date' ? dateValue : numericValue;
+  let best = rows[0];
+  let bestN: number | null = read(best.cells[criterion.columnId] ?? '');
+  for (const r of rows.slice(1)) {
+    const n = read(r.cells[criterion.columnId] ?? '');
+    if (n === null) continue;
+    if (bestN === null || (criterion.direction === 'max' ? n > bestN : n < bestN)) {
+      best = r;
+      bestN = n;
+    }
+  }
+  return best;
+}
+
+export type GroupAction = 'keep_first' | 'keep_last' | 'keep_most_complete' | 'keep_by_column' | 'merge_first_nonempty' | 'flag_only';
+
+export interface GroupResolution {
+  /** Ligne résultante (même `id` que la ligne gardée), ou `null` pour `flag_only` (rien n'est fusionné). */
+  result: Row | null;
+  /** Lignes du groupe retirées de la table. */
+  droppedRowIds: RowId[];
+  /** Colonnes dont la valeur de la ligne résultante diffère de la ligne gardée d'origine. */
+  changedColumnIds: ColumnId[];
+}
+
+/**
+ * Résout un groupe de doublons : choisit la ligne gardée selon l'action, puis applique les règles
+ * par colonne, puis les valeurs forcées à la main (qui priment sur tout). Pure, ne mute rien.
+ */
+export function resolveGroup(
+  group: DuplicateGroup,
+  action: GroupAction,
+  columnIds: ColumnId[],
+  options: { keepBy?: KeepByCriterion; columnRules?: ColumnMergeRule[]; cellOverrides?: CellOverride[] } = {},
+): GroupResolution {
+  if (action === 'flag_only') return { result: null, droppedRowIds: [], changedColumnIds: [] };
+
+  let kept: Row;
+  let cells: Record<string, string>;
+  if (action === 'merge_first_nonempty') {
+    kept = group.rows[0];
+    cells = mergeFirstNonEmpty(group.rows, columnIds).cells;
+  } else {
+    if (action === 'keep_first') kept = group.rows[0];
+    else if (action === 'keep_last') kept = group.rows[group.rows.length - 1];
+    else if (action === 'keep_most_complete') kept = mostCompleteRow(group.rows);
+    else kept = options.keepBy ? rowByCriterion(group.rows, options.keepBy) : group.rows[0];
+    cells = { ...kept.cells };
+  }
+
+  for (const { columnId, rule } of options.columnRules ?? []) {
+    const value = applyMergeRule(
+      group.rows.map((r) => r.cells[columnId] ?? ''),
+      rule,
+    );
+    if (value !== null) cells[columnId] = value;
+  }
+  for (const o of options.cellOverrides ?? []) {
+    if (o.groupKey === group.key) cells[o.columnId] = o.value;
+  }
+
+  const changedColumnIds = Object.keys(cells).filter((id) => (cells[id] ?? '') !== (kept.cells[id] ?? ''));
+  return {
+    result: { id: kept.id, cells },
+    droppedRowIds: group.rows.filter((r) => r.id !== kept.id).map((r) => r.id),
+    changedColumnIds,
+  };
+}
+
+const POSITIVE_TOKENS = new Set(['OUI', 'YES', 'VRAI', 'TRUE', '1', 'O', 'Y']);
+const NEGATIVE_TOKENS = new Set(['NON', 'NO', 'FAUX', 'FALSE', '0', 'N']);
+
+/**
+ * Règle proposée par défaut pour chaque colonne (hors clés) dont la valeur diffère dans au moins
+ * un groupe, d'après les valeurs présentes dans les lignes en doublon : oui/non -> la valeur positive en
+ * priorité, date -> la plus récente, nombre -> le plus grand, texte -> 1re valeur non vide.
+ * Simple proposition : l'utilisateur valide ou change chaque règle.
+ */
+export function suggestMergeRules(table: Table, groups: DuplicateGroup[], keyColumnIds: ColumnId[]): ColumnMergeRule[] {
+  const keys = new Set(keyColumnIds);
+  const candidates = table.columns.map((c) => c.id).filter((id) => !keys.has(id));
+  const differing = new Set<ColumnId>();
+  for (const g of groups) for (const id of columnsThatDiffer(g.rows, candidates)) differing.add(id);
+
+  const groupRows = groups.flatMap((g) => g.rows);
+  const rules: ColumnMergeRule[] = [];
+  for (const columnId of candidates) {
+    if (!differing.has(columnId)) continue;
+    const distinct = [...new Set(groupRows.map((r) => (r.cells[columnId] ?? '').trim()).filter((v) => v !== ''))];
+    const normalizedDistinct = new Set(distinct.map(normalizeForComparison));
+    const isYesNo =
+      normalizedDistinct.size > 0 && normalizedDistinct.size <= 2 && [...normalizedDistinct].every((v) => POSITIVE_TOKENS.has(v) || NEGATIVE_TOKENS.has(v));
+    let rule: MergeRule;
+    if (isYesNo) {
+      const positives = distinct.filter((v) => POSITIVE_TOKENS.has(normalizeForComparison(v)));
+      const negatives = distinct.filter((v) => !POSITIVE_TOKENS.has(normalizeForComparison(v)));
+      rule = { kind: 'priority', values: dedupeNormalized([...positives, ...negatives]) };
+    } else if (distinct.every((v) => !Number.isNaN(parseDateTimestamp(v)))) {
+      rule = { kind: 'latest_date' };
+    } else if (distinct.every((v) => parseTolerantNumber(v) !== null)) {
+      rule = { kind: 'max_number' };
+    } else {
+      rule = { kind: 'first_nonempty' };
+    }
+    rules.push({ columnId, rule });
+  }
+  return rules;
+}
+
+function dedupeNormalized(values: string[]): string[] {
+  const seen = new Set<string>();
+  return values.filter((v) => {
+    const k = normalizeForComparison(v);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }

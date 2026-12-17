@@ -1,16 +1,9 @@
-import { columnsThatDiffer } from '@csv-studio/core/engine/dedupe.ts';
-import type { DuplicateGroup } from '@csv-studio/core/engine/dedupe.ts';
-import type { Column } from '@csv-studio/core/engine/types.ts';
+import { columnsThatDiffer, resolveGroup } from '@csv-studio/core/engine/dedupe.ts';
+import type { CellOverride, ColumnMergeRule, DuplicateGroup, KeepByCriterion } from '@csv-studio/core/engine/dedupe.ts';
+import type { Column, ColumnId } from '@csv-studio/core/engine/types.ts';
 import type { DedupAction } from '@csv-studio/core/engine/operations/deduplicate.ts';
+import { ACTION_LABEL } from '@/components/duplicates/dedupLabels.ts';
 import { cn } from '@/lib/utils.ts';
-
-export const ACTION_LABEL: Record<DedupAction, string> = {
-  keep_first: 'Garder la première',
-  keep_last: 'Garder la dernière',
-  keep_most_complete: 'Garder la plus complète',
-  merge_first_nonempty: 'Fusionner (1re valeur non vide)',
-  flag_only: 'Marquer seulement',
-};
 
 export function DuplicateGroupBlock({
   index,
@@ -19,6 +12,10 @@ export function DuplicateGroupBlock({
   resolvedAction,
   overrideValue,
   onOverrideChange,
+  keepBy,
+  columnRules,
+  cellOverrides,
+  onCellPick,
 }: {
   index: number;
   group: DuplicateGroup;
@@ -26,17 +23,28 @@ export function DuplicateGroupBlock({
   resolvedAction: DedupAction;
   overrideValue: DedupAction | 'default';
   onOverrideChange: (value: DedupAction | 'default') => void;
+  keepBy?: KeepByCriterion;
+  columnRules: ColumnMergeRule[];
+  /** Valeurs forcées de ce groupe uniquement. */
+  cellOverrides: CellOverride[];
+  /** Clic sur une cellule d'un doublon : force cette valeur pour la colonne dans ce groupe (`null` = retirer le choix). */
+  onCellPick: (columnId: ColumnId, value: string | null) => void;
 }) {
-  const differing = columnsThatDiffer(
-    group.rows,
-    columns.map((c) => c.id),
-  );
+  const columnIds = columns.map((c) => c.id);
+  const differing = columnsThatDiffer(group.rows, columnIds);
+  // Même résolution que l'opération `deduplicate` : l'aperçu ne peut pas diverger du résultat appliqué.
+  const resolution = resolveGroup(group, resolvedAction, columnIds, { keepBy, columnRules, cellOverrides });
+  const keptId = resolution.result?.id ?? null;
+  const changed = new Set(resolution.changedColumnIds);
+  const forced = new Map(cellOverrides.map((o) => [o.columnId, o.value]));
+  const canPick = resolvedAction !== 'flag_only';
 
   return (
     <div className="rounded-md border border-border">
       <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-alt px-2 py-1">
         <span className="text-[11.5px] font-medium text-text">
           Groupe {index + 1} · {group.rows.length} lignes
+          {forced.size > 0 && <span className="ml-2 font-normal text-accent">{forced.size} valeur(s) choisie(s) à la main</span>}
         </span>
         <select
           value={overrideValue}
@@ -56,6 +64,7 @@ export function DuplicateGroupBlock({
         <table className="w-full border-collapse text-[11.5px]">
           <thead>
             <tr>
+              <th className="w-16 border-b border-border px-2 py-1" />
               {columns.map((c) => (
                 <th key={c.id} className="whitespace-nowrap border-b border-border px-2 py-1 text-left font-medium text-text-muted">
                   {c.name}
@@ -64,22 +73,53 @@ export function DuplicateGroupBlock({
             </tr>
           </thead>
           <tbody>
-            {group.rows.map((row) => (
-              <tr key={row.id}>
+            {group.rows.map((row) => {
+              const status = !canPick ? 'marquée' : row.id === keptId ? 'gardée' : 'supprimée';
+              return (
+                <tr key={row.id} className={cn(status === 'supprimée' && 'opacity-60')}>
+                  <td className="whitespace-nowrap border-b border-border px-2 py-1 text-[10.5px] text-text-faint">{status}</td>
+                  {columns.map((c) => {
+                    const value = row.cells[c.id] ?? '';
+                    const isDiff = differing.has(c.id);
+                    const isPicked = forced.get(c.id) === value;
+                    const pickable = canPick && isDiff;
+                    return (
+                      <td
+                        key={c.id}
+                        onClick={pickable ? () => onCellPick(c.id, isPicked ? null : value) : undefined}
+                        title={pickable ? (isPicked ? 'Retirer ce choix' : 'Garder cette valeur pour ce groupe') : undefined}
+                        className={cn(
+                          'cell-value whitespace-nowrap border-b border-border px-2 py-1',
+                          isDiff && 'bg-destructive-bg text-destructive',
+                          pickable && 'cursor-pointer hover:outline hover:outline-1 hover:outline-accent',
+                          isPicked && 'outline outline-2 -outline-offset-2 outline-accent',
+                        )}
+                      >
+                        {value === '' ? <span className="cell-empty">vide</span> : value}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+            {resolution.result && (
+              <tr className="bg-validated-bg">
+                <td className="whitespace-nowrap px-2 py-1 text-[10.5px] font-medium text-validated">Résultat</td>
                 {columns.map((c) => {
-                  const value = row.cells[c.id] ?? '';
-                  const isDiff = differing.has(c.id);
+                  const value = resolution.result!.cells[c.id] ?? '';
                   return (
                     <td
                       key={c.id}
-                      className={cn('cell-value whitespace-nowrap border-b border-border px-2 py-1', isDiff && 'bg-destructive-bg text-destructive')}
+                      className={cn('cell-value whitespace-nowrap px-2 py-1', changed.has(c.id) && 'font-semibold text-validated')}
+                      title={forced.has(c.id) ? 'Valeur choisie à la main' : changed.has(c.id) ? 'Valeur issue d’une règle de fusion' : undefined}
                     >
                       {value === '' ? <span className="cell-empty">vide</span> : value}
+                      {forced.has(c.id) && <span className="ml-1 text-accent">●</span>}
                     </td>
                   );
                 })}
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       </div>

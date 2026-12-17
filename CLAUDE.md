@@ -99,6 +99,20 @@ Un test qui échoue ne se contourne jamais en le désactivant ou en assouplissan
   module Node-only et du code navigateur dans un fichier séparé sans aucun import (`fontFamily.ts`)
   plutôt que de compter sur le tree-shaking pour éliminer un import inutilisé.
 
+## Dédoublonnage (`dedupe.ts`, `operations/deduplicate.ts`, `components/duplicates/`)
+
+- `resolveGroup` (core) est l'**unique** résolution d'un groupe (ligne gardée, puis règles par colonne
+  `columnRules`, puis valeurs forcées `cellOverrides`). L'opération (`planDeduplication`), la ligne
+  « Résultat » de `DuplicateGroupBlock` et « Archiver les lignes supprimées » l'appellent toutes :
+  ne jamais recalculer un aperçu à part côté UI.
+- Les règles renvoient une valeur **existante** telle qu'écrite (jamais reformatée), sauf `sum`
+  (calculée, `formatComputedNumber`) et `concat_distinct`. Une règle sans valeur applicable renvoie
+  `null` : la cellule de la ligne gardée reste inchangée.
+- `cellOverrides` stocke la **valeur** (pas un `RowId`) par `groupKey` : reste portable dans une recette.
+- `suggestMergeRules` ne s'appuie pas sur `profile.ts` pour oui/non : « oui », « Oui » et « non »
+  y font 3 valeurs distinctes, donc pas `boolean`. Comparaison normalisée maison.
+- `rowsModified` ne compte que les groupes dont la ligne gardée a réellement changé.
+
 ## Excel, zip, formats d'affichage
 
 - **Excel** (`apps/web/src/lib/xlsx.ts`) : `exceljs` (version figée 4.4.0, ajoutée avec l'accord de

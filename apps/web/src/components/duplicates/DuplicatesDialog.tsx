@@ -3,7 +3,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
-import type { DedupMode } from '@csv-studio/core/engine/dedupe.ts';
+import { resolveGroup, suggestMergeRules } from '@csv-studio/core/engine/dedupe.ts';
+import type { CellOverride, DedupMode, KeepByCriterion, MergeRule } from '@csv-studio/core/engine/dedupe.ts';
 import { addStep, createOperation } from '@csv-studio/core/engine/pipeline.ts';
 import { cloneTableWithRows } from '@csv-studio/core/engine/table.ts';
 import type { DeduplicateParams, DedupAction } from '@csv-studio/core/engine/operations/deduplicate.ts';
@@ -11,7 +12,9 @@ import type { ColumnId, Pipeline, Table as EngineTable } from '@csv-studio/core/
 import { useWorkspace } from '@/state/workspace.tsx';
 import { useWorkerCall } from '@/hooks/useWorkerCall.ts';
 import { workerClient } from '@/worker/client.ts';
-import { DuplicateGroupBlock, ACTION_LABEL } from '@/components/duplicates/DuplicateGroupBlock.tsx';
+import { DuplicateGroupBlock } from '@/components/duplicates/DuplicateGroupBlock.tsx';
+import { MergeRulesPanel } from '@/components/duplicates/MergeRulesPanel.tsx';
+import { ACTION_LABEL, cellOverrideKey, distinctGroupValues } from '@/components/duplicates/dedupLabels.ts';
 
 const PAGE_SIZE = 30;
 
@@ -35,6 +38,15 @@ export function DuplicatesDialog({
   const [flagColumnName, setFlagColumnName] = React.useState('_doublon');
   const [overrides, setOverrides] = React.useState<Map<string, DedupAction>>(new Map());
   const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
+  const [keepBy, setKeepBy] = React.useState<{ columnId: ColumnId | ''; valueType: KeepByCriterion['valueType']; direction: KeepByCriterion['direction'] }>({
+    columnId: '',
+    valueType: 'date',
+    direction: 'max',
+  });
+  const [rules, setRules] = React.useState<Map<ColumnId, MergeRule>>(new Map());
+  const [cellOverrides, setCellOverrides] = React.useState<Map<string, CellOverride>>(new Map());
+  const [countEnabled, setCountEnabled] = React.useState(false);
+  const [countColumnName, setCountColumnName] = React.useState('nb_doublons');
 
   React.useEffect(() => {
     if (open) {
@@ -44,6 +56,10 @@ export function DuplicatesDialog({
       setFlagColumnName('_doublon');
       setOverrides(new Map());
       setVisibleCount(PAGE_SIZE);
+      setKeepBy({ columnId: '', valueType: 'date', direction: 'max' });
+      setCellOverrides(new Map());
+      setCountEnabled(false);
+      setCountColumnName('nb_doublons');
     }
   }, [open]);
 
@@ -51,11 +67,24 @@ export function DuplicatesDialog({
     () => (keyColumnIds.size === 0 ? null : workerClient.computeDuplicateGroups(table, [...keyColumnIds], mode)),
     [table, keyColumnIds, mode],
   );
-  const groups = groupsResult ?? [];
+  const groups = React.useMemo(() => groupsResult ?? [], [groupsResult]);
+
+  // Règles proposées d'après les valeurs des doublons ; réappliquées à chaque nouveau calcul des groupes.
+  const suggestions = React.useMemo(() => suggestMergeRules(table, groups, [...keyColumnIds]), [table, groups, keyColumnIds]);
+  const differingColumnIds = React.useMemo(() => suggestions.map((r) => r.columnId), [suggestions]);
+  const resetRules = React.useCallback(() => setRules(new Map(suggestions.map((r) => [r.columnId, r.rule]))), [suggestions]);
+  React.useEffect(() => resetRules(), [resetRules]);
+
+  const columnRules = React.useMemo(() => [...rules.entries()].map(([columnId, rule]) => ({ columnId, rule })), [rules]);
+  const cellOverrideList = React.useMemo(() => [...cellOverrides.values()], [cellOverrides]);
+  const keepByCriterion: KeepByCriterion | undefined = keepBy.columnId ? { ...keepBy, columnId: keepBy.columnId } : undefined;
 
   const totalDuplicateRows = groups.reduce((sum, g) => sum + g.rows.length, 0);
 
   const resolvedAction = (groupKey: string): DedupAction => overrides.get(groupKey) ?? defaultAction;
+
+  const usesKeepBy = defaultAction === 'keep_by_column' || [...overrides.values()].includes('keep_by_column');
+  const keepByMissing = usesKeepBy && !keepByCriterion;
 
   const estimatedRemoved = groups.reduce((sum, g) => {
     const action = resolvedAction(g.key);
@@ -70,6 +99,26 @@ export function DuplicatesDialog({
       return next;
     });
     setOverrides(new Map());
+    setCellOverrides(new Map());
+  };
+
+  const pickCell = (groupKey: string, columnId: ColumnId, value: string | null) => {
+    setCellOverrides((prev) => {
+      const next = new Map(prev);
+      const k = cellOverrideKey(groupKey, columnId);
+      if (value === null) next.delete(k);
+      else next.set(k, { groupKey, columnId, value });
+      return next;
+    });
+  };
+
+  const setRule = (columnId: ColumnId, rule: MergeRule | null) => {
+    setRules((prev) => {
+      const next = new Map(prev);
+      if (rule) next.set(columnId, rule);
+      else next.delete(columnId);
+      return next;
+    });
   };
 
   const setOverride = (groupKey: string, value: DedupAction | 'default') => {
@@ -82,13 +131,17 @@ export function DuplicatesDialog({
   };
 
   const apply = () => {
-    if (groups.length === 0) return;
+    if (groups.length === 0 || keepByMissing) return;
     const params: DeduplicateParams = {
       keyColumnIds: [...keyColumnIds],
       mode,
       action: defaultAction,
       flagColumnName: defaultAction === 'flag_only' || overrides.size > 0 ? flagColumnName : undefined,
       groupOverrides: overrides.size > 0 ? [...overrides.entries()].map(([groupKey, action]) => ({ groupKey, action })) : undefined,
+      keepBy: usesKeepBy ? keepByCriterion : undefined,
+      columnRules: columnRules.length > 0 ? columnRules : undefined,
+      cellOverrides: cellOverrideList.length > 0 ? cellOverrideList : undefined,
+      countColumnName: countEnabled && countColumnName.trim() ? countColumnName.trim() : undefined,
     };
     setPipeline(entryId, addStep(pipeline, createOperation('deduplicate', params)));
     onOpenChange(false);
@@ -97,6 +150,17 @@ export function DuplicatesDialog({
   const exportDuplicates = () => {
     const rows = groups.flatMap((g) => g.rows);
     importTable(cloneTableWithRows(table, `${table.name} (doublons)`, rows));
+  };
+
+  /** Archive, dans un nouvel onglet, les lignes que les actions actuelles supprimeraient (même résolution que l'opération). */
+  const exportDropped = () => {
+    const columnIds = table.columns.map((c) => c.id);
+    const rows = groups.flatMap((g) => {
+      const res = resolveGroup(g, resolvedAction(g.key), columnIds, { keepBy: keepByCriterion, columnRules, cellOverrides: cellOverrideList });
+      const dropped = new Set(res.droppedRowIds);
+      return g.rows.filter((r) => dropped.has(r.id));
+    });
+    importTable(cloneTableWithRows(table, `${table.name} (lignes supprimées)`, rows));
   };
 
   return (
@@ -153,13 +217,62 @@ export function DuplicatesDialog({
               )}
             </div>
 
+            {usesKeepBy && (
+              <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border px-2.5 py-2 text-[12px]">
+                <span className="text-text-muted">Garder la ligne dont</span>
+                <select
+                  className="h-7 rounded border border-border bg-surface px-1"
+                  value={keepBy.columnId}
+                  onChange={(e) => setKeepBy((k) => ({ ...k, columnId: e.target.value }))}
+                >
+                  <option value="">choisir une colonne…</option>
+                  {table.columns.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="h-7 rounded border border-border bg-surface px-1"
+                  value={`${keepBy.valueType}:${keepBy.direction}`}
+                  onChange={(e) => {
+                    const [valueType, direction] = e.target.value.split(':') as [KeepByCriterion['valueType'], KeepByCriterion['direction']];
+                    setKeepBy((k) => ({ ...k, valueType, direction }));
+                  }}
+                >
+                  <option value="date:max">est la date la plus récente</option>
+                  <option value="date:min">est la date la plus ancienne</option>
+                  <option value="number:max">est le plus grand nombre</option>
+                  <option value="number:min">est le plus petit nombre</option>
+                </select>
+                {keepByMissing && <span className="text-destructive">Choisissez la colonne du critère.</span>}
+              </div>
+            )}
+
+            <div className="mb-2">
+              <MergeRulesPanel
+                columns={table.columns}
+                columnIds={differingColumnIds}
+                rules={rules}
+                distinctValues={(id) => distinctGroupValues(groups, id)}
+                onChange={setRule}
+                onResetSuggestions={resetRules}
+              />
+            </div>
+
+            <label className="mb-2 flex items-center gap-2 text-[12px]">
+              <Checkbox checked={countEnabled} onChange={() => setCountEnabled((v) => !v)} />
+              Ajouter une colonne avec le nombre de doublons de chaque ligne
+              {countEnabled && <Input className="h-7 w-40" value={countColumnName} onChange={(e) => setCountColumnName(e.target.value)} />}
+            </label>
+
             <p className="mb-2 text-[12.5px] font-medium text-destructive">
               {groups.length} groupe(s) de doublons, {totalDuplicateRows} lignes concernées sur {table.rows.length} — {estimatedRemoved} ligne(s) seraient
-              supprimées avec les actions actuelles.
+              supprimées avec les actions actuelles. Cliquez une cellule en rouge pour garder cette valeur dans le groupe.
               {groupsLoading && <span className="ml-2 font-normal text-text-faint">(recalcul en cours…)</span>}
             </p>
 
-            <div className="max-h-[45vh] space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-[40vh] space-y-2 overflow-y-auto pr-1">
               {groups.slice(0, visibleCount).map((group, i) => (
                 <DuplicateGroupBlock
                   key={group.key}
@@ -169,6 +282,10 @@ export function DuplicatesDialog({
                   resolvedAction={resolvedAction(group.key)}
                   overrideValue={overrides.get(group.key) ?? 'default'}
                   onOverrideChange={(value) => setOverride(group.key, value)}
+                  keepBy={keepByCriterion}
+                  columnRules={columnRules}
+                  cellOverrides={cellOverrideList.filter((o) => o.groupKey === group.key)}
+                  onCellPick={(columnId, value) => pickCell(group.key, columnId, value)}
                 />
               ))}
               {groups.length > visibleCount && (
@@ -189,7 +306,12 @@ export function DuplicatesDialog({
               Exporter les doublons
             </Button>
           )}
-          <Button disabled={groups.length === 0} onClick={apply}>
+          {estimatedRemoved > 0 && (
+            <Button variant="outline" onClick={exportDropped} title="Ouvre dans un nouvel onglet les lignes qui seront supprimées, pour garder une trace">
+              Archiver les lignes supprimées
+            </Button>
+          )}
+          <Button disabled={groups.length === 0 || keepByMissing} onClick={apply}>
             Appliquer
           </Button>
         </DialogFooter>
