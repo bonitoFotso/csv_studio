@@ -202,3 +202,55 @@ describe('suggestMergeRules', () => {
     ]);
   });
 });
+
+describe('computeDuplicateGroups — mode approché', () => {
+  const table = createTableFromRows('t', ['nom', 'ville'], [
+    { nom: 'Jean Dupont', ville: 'Douala' },
+    { nom: 'Kamga Paul', ville: 'Yaoundé' },
+    { nom: 'Jean Dupond', ville: 'Douala' },
+    { nom: 'Dupont Jean', ville: 'Bafoussam' },
+    { nom: '', ville: 'Douala' },
+    { nom: '', ville: 'Douala' },
+    { nom: 'Marie Ngo', ville: 'Douala' },
+  ]);
+  const nomId = getColumnId(table, 'nom');
+  const villeId = getColumnId(table, 'ville');
+
+  it('regroupe les fautes de frappe et l’ordre inversé des mots, dans l’ordre de la table', () => {
+    const groups = computeDuplicateGroups(table, [nomId], 'fuzzy', { threshold: 85, tokenized: true });
+    expect(groups).toHaveLength(1);
+    expect(groups[0].rows.map((r) => r.cells[nomId])).toEqual(['Jean Dupont', 'Jean Dupond', 'Dupont Jean']);
+    expect(groups[0].key).toBe('~DUPONT JEAN');
+    expect(groups[0].score).toBeGreaterThanOrEqual(85);
+    expect(groups[0].score).toBeLessThan(100);
+  });
+
+  it('sans ordre de mots indifférent, « Dupont Jean » reste à part', () => {
+    const groups = computeDuplicateGroups(table, [nomId], 'fuzzy', { threshold: 85, tokenized: false });
+    expect(groups[0].rows.map((r) => r.cells[nomId])).toEqual(['Jean Dupont', 'Jean Dupond']);
+  });
+
+  it('les clés vides ne sont jamais des doublons approchés', () => {
+    const groups = computeDuplicateGroups(table, [nomId], 'fuzzy', { threshold: 50, tokenized: true });
+    expect(groups.flatMap((g) => g.rows).some((r) => r.cells[nomId] === '')).toBe(false);
+  });
+
+  it('une colonne de blocage empêche de rapprocher des lignes de villes différentes', () => {
+    const groups = computeDuplicateGroups(table, [nomId], 'fuzzy', { threshold: 85, tokenized: true, blockingColumnIds: [villeId] });
+    expect(groups[0].rows.map((r) => r.cells[nomId])).toEqual(['Jean Dupont', 'Jean Dupond']);
+  });
+
+  it('un seuil à 100 ne garde que les clés identiques après normalisation', () => {
+    const t2 = createTableFromRows('t', ['nom'], [{ nom: 'Fotso' }, { nom: 'FOTSO ' }, { nom: 'Fotsoo' }]);
+    const groups = computeDuplicateGroups(t2, [getColumnId(t2, 'nom')], 'fuzzy', { threshold: 100, tokenized: false });
+    expect(groups).toHaveLength(1);
+    expect(groups[0].rows).toHaveLength(2);
+    expect(groups[0].score).toBe(100);
+  });
+
+  it('les clés exactes/normalisées gardent leur format (compatibilité des groupOverrides enregistrés)', () => {
+    const t2 = createTableFromRows('t', ['a', 'b'], [{ a: 'x', b: 'y' }, { a: 'x', b: 'y' }]);
+    const groups = computeDuplicateGroups(t2, [getColumnId(t2, 'a'), getColumnId(t2, 'b')], 'exact');
+    expect(groups[0].key).toBe('x\u0001y');
+  });
+});

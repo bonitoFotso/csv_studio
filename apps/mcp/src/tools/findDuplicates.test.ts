@@ -31,6 +31,22 @@ describe('find_duplicates', () => {
     expect(result.totalDuplicateRows).toBe(2);
   });
 
+  it('mode "fuzzy" : rapproche les fautes de frappe et renvoie le score', () => {
+    writeFileSync(dir + '/in.csv', 'nom\nJean Dupont\nJean Dupond\nKamga Paul\n', 'utf-8');
+    const result = findDuplicatesTool.handler({ path: 'in.csv', keyColumns: ['nom'], mode: 'fuzzy', threshold: 85 }, ctx) as {
+      totalGroups: number;
+      groupsSample: { sample: { rowCount: number; score?: number }[] };
+    };
+    expect(result.totalGroups).toBe(1);
+    expect(result.groupsSample.sample[0].rowCount).toBe(2);
+    expect(result.groupsSample.sample[0].score).toBeGreaterThanOrEqual(85);
+  });
+
+  it('refuse un seuil hors de 0-100', () => {
+    writeFileSync(dir + '/in.csv', 'nom\nA\n', 'utf-8');
+    expect(() => findDuplicatesTool.handler({ path: 'in.csv', keyColumns: ['nom'], mode: 'fuzzy', threshold: 120 }, ctx)).toThrow(ToolInputError);
+  });
+
   it('ne détecte rien en mode "exact" pour des variantes de casse', () => {
     writeFileSync(dir + '/in.csv', 'nom\nAlice\nalice\n', 'utf-8');
     const result = findDuplicatesTool.handler({ path: 'in.csv', keyColumns: ['nom'], mode: 'exact' }, ctx) as { totalGroups: number };

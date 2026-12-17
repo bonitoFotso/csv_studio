@@ -33,17 +33,26 @@ export function DuplicateGroupBlock({
   const columnIds = columns.map((c) => c.id);
   const differing = columnsThatDiffer(group.rows, columnIds);
   // Même résolution que l'opération `deduplicate` : l'aperçu ne peut pas diverger du résultat appliqué.
-  const resolution = resolveGroup(group, resolvedAction, columnIds, { keepBy, columnRules, cellOverrides });
+  const resolution = resolveGroup(group, resolvedAction, columnIds, {
+    keepBy,
+    columnRules,
+    cellOverrides,
+  });
   const keptId = resolution.result?.id ?? null;
   const changed = new Set(resolution.changedColumnIds);
   const forced = new Map(cellOverrides.map((o) => [o.columnId, o.value]));
-  const canPick = resolvedAction !== 'flag_only';
+  const canPick = resolvedAction !== 'flag_only' && resolvedAction !== 'not_duplicate';
 
   return (
     <div className="rounded-md border border-border">
       <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-alt px-2 py-1">
         <span className="text-[11.5px] font-medium text-text">
           Groupe {index + 1} · {group.rows.length} lignes
+          {group.score !== undefined && (
+            <span className="ml-2 font-normal text-text-muted" title="Plus faible ressemblance entre les lignes rapprochées de ce groupe">
+              ressemblance {group.score} %
+            </span>
+          )}
           {forced.size > 0 && <span className="ml-2 font-normal text-accent">{forced.size} valeur(s) choisie(s) à la main</span>}
         </span>
         <select
@@ -74,7 +83,8 @@ export function DuplicateGroupBlock({
           </thead>
           <tbody>
             {group.rows.map((row) => {
-              const status = !canPick ? 'marquée' : row.id === keptId ? 'gardée' : 'supprimée';
+              const status =
+                resolvedAction === 'not_duplicate' ? 'conservée' : resolvedAction === 'flag_only' ? 'marquée' : row.id === keptId ? 'gardée' : 'supprimée';
               return (
                 <tr key={row.id} className={cn(status === 'supprimée' && 'opacity-60')}>
                   <td className="whitespace-nowrap border-b border-border px-2 py-1 text-[10.5px] text-text-faint">{status}</td>

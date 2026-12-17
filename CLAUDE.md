@@ -112,6 +112,18 @@ Un test qui échoue ne se contourne jamais en le désactivant ou en assouplissan
 - `suggestMergeRules` ne s'appuie pas sur `profile.ts` pour oui/non : « oui », « Oui » et « non »
   y font 3 valeurs distinctes, donc pas `boolean`. Comparaison normalisée maison.
 - `rowsModified` ne compte que les groupes dont la ligne gardée a réellement changé.
+- **Clés de groupe** : `\u0001` entre les colonnes en mode exact/normalisé — ne jamais le changer,
+  ces clés sont stockées dans les `groupOverrides` des pipelines et recettes enregistrés. En mode
+  `fuzzy`, clé = `~` + texte comparé de la 1re ligne du groupe (unique : deux textes identiques
+  sont toujours dans le même groupe).
+- **Mode `fuzzy`** : jamais de comparaison de toutes les paires (5 min pour 10 000 lignes). Voisinage
+  trié (`FUZZY_WINDOW` voisines, tri direct puis tri du texte retourné), puis bornes exactes avant
+  le calcul complet : `bagDistance` (minorant de Levenshtein) et `levenshteinDistanceWithin`
+  (arrêt dès la borne dépassée). Les bornes tiennent compte de l'arrondi du score (`seuil - 0,5`) :
+  résultat identique au calcul complet, vérifié contre la version d'origine sur 50 000 paires.
+- `fuzzy.ts` réutilise des tampons de module (`Int32Array`/`Uint8Array`) dans Levenshtein et Jaro :
+  pas réentrant, mais tout est synchrone (pas d'`await` au milieu d'un calcul). Ne pas y introduire
+  d'asynchronisme.
 
 ## Excel, zip, formats d'affichage
 

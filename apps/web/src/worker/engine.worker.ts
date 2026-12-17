@@ -45,7 +45,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         break;
       }
       case 'dedupe': {
-        const result = computeDuplicateGroups(msg.table, msg.keyColumnIds, msg.mode);
+        const result = computeDuplicateGroups(msg.table, msg.keyColumnIds, msg.mode, msg.fuzzy);
         post({ kind: 'dedupeResult', requestId: msg.requestId, result });
         break;
       }

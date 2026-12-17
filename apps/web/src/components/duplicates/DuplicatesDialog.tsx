@@ -3,8 +3,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
-import { resolveGroup, suggestMergeRules } from '@csv-studio/core/engine/dedupe.ts';
-import type { CellOverride, DedupMode, KeepByCriterion, MergeRule } from '@csv-studio/core/engine/dedupe.ts';
+import { DEFAULT_FUZZY_DEDUP, resolveGroup, suggestMergeRules } from '@csv-studio/core/engine/dedupe.ts';
+import type { CellOverride, DedupMode, FuzzyDedupOptions, KeepByCriterion, MergeRule } from '@csv-studio/core/engine/dedupe.ts';
 import { addStep, createOperation } from '@csv-studio/core/engine/pipeline.ts';
 import { cloneTableWithRows } from '@csv-studio/core/engine/table.ts';
 import type { DeduplicateParams, DedupAction } from '@csv-studio/core/engine/operations/deduplicate.ts';
@@ -38,11 +38,19 @@ export function DuplicatesDialog({
   const [flagColumnName, setFlagColumnName] = React.useState('_doublon');
   const [overrides, setOverrides] = React.useState<Map<string, DedupAction>>(new Map());
   const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
-  const [keepBy, setKeepBy] = React.useState<{ columnId: ColumnId | ''; valueType: KeepByCriterion['valueType']; direction: KeepByCriterion['direction'] }>({
+  const [keepBy, setKeepBy] = React.useState<{
+    columnId: ColumnId | '';
+    valueType: KeepByCriterion['valueType'];
+    direction: KeepByCriterion['direction'];
+  }>({
     columnId: '',
     valueType: 'date',
     direction: 'max',
   });
+  const [threshold, setThreshold] = React.useState(DEFAULT_FUZZY_DEDUP.threshold);
+  const [thresholdDraft, setThresholdDraft] = React.useState(DEFAULT_FUZZY_DEDUP.threshold);
+  const [tokenized, setTokenized] = React.useState(DEFAULT_FUZZY_DEDUP.tokenized);
+  const [blockingColumnIds, setBlockingColumnIds] = React.useState<ColumnId[]>([]);
   const [rules, setRules] = React.useState<Map<ColumnId, MergeRule>>(new Map());
   const [cellOverrides, setCellOverrides] = React.useState<Map<string, CellOverride>>(new Map());
   const [countEnabled, setCountEnabled] = React.useState(false);
@@ -60,12 +68,40 @@ export function DuplicatesDialog({
       setCellOverrides(new Map());
       setCountEnabled(false);
       setCountColumnName('nb_doublons');
+      setThreshold(DEFAULT_FUZZY_DEDUP.threshold);
+      setThresholdDraft(DEFAULT_FUZZY_DEDUP.threshold);
+      setTokenized(DEFAULT_FUZZY_DEDUP.tokenized);
+      setBlockingColumnIds([]);
     }
   }, [open]);
 
+  // Le seuil n'est envoyé au Worker qu'après une courte pause : glisser le curseur ne relance pas un calcul par cran.
+  React.useEffect(() => {
+    const t = setTimeout(() => setThreshold(thresholdDraft), 300);
+    return () => clearTimeout(t);
+  }, [thresholdDraft]);
+
+  const fuzzy: FuzzyDedupOptions | undefined = React.useMemo(
+    () =>
+      mode === 'fuzzy'
+        ? {
+            threshold,
+            tokenized,
+            ...(blockingColumnIds.length > 0 ? { blockingColumnIds } : {}),
+          }
+        : undefined,
+    [mode, threshold, tokenized, blockingColumnIds],
+  );
+
+  // Les groupes changent avec la façon de comparer : les décisions par groupe ne s'appliquent plus.
+  React.useEffect(() => {
+    setOverrides(new Map());
+    setCellOverrides(new Map());
+  }, [fuzzy, mode]);
+
   const { data: groupsResult, loading: groupsLoading } = useWorkerCall(
-    () => (keyColumnIds.size === 0 ? null : workerClient.computeDuplicateGroups(table, [...keyColumnIds], mode)),
-    [table, keyColumnIds, mode],
+    () => (keyColumnIds.size === 0 ? null : workerClient.computeDuplicateGroups(table, [...keyColumnIds], mode, fuzzy)),
+    [table, keyColumnIds, mode, fuzzy],
   );
   const groups = React.useMemo(() => groupsResult ?? [], [groupsResult]);
 
@@ -88,7 +124,7 @@ export function DuplicatesDialog({
 
   const estimatedRemoved = groups.reduce((sum, g) => {
     const action = resolvedAction(g.key);
-    return sum + (action === 'flag_only' ? 0 : g.rows.length - 1);
+    return sum + (action === 'flag_only' || action === 'not_duplicate' ? 0 : g.rows.length - 1);
   }, 0);
 
   const toggleKeyColumn = (id: ColumnId) => {
@@ -135,9 +171,16 @@ export function DuplicatesDialog({
     const params: DeduplicateParams = {
       keyColumnIds: [...keyColumnIds],
       mode,
+      fuzzy,
       action: defaultAction,
       flagColumnName: defaultAction === 'flag_only' || overrides.size > 0 ? flagColumnName : undefined,
-      groupOverrides: overrides.size > 0 ? [...overrides.entries()].map(([groupKey, action]) => ({ groupKey, action })) : undefined,
+      groupOverrides:
+        overrides.size > 0
+          ? [...overrides.entries()].map(([groupKey, action]) => ({
+              groupKey,
+              action,
+            }))
+          : undefined,
       keepBy: usesKeepBy ? keepByCriterion : undefined,
       columnRules: columnRules.length > 0 ? columnRules : undefined,
       cellOverrides: cellOverrideList.length > 0 ? cellOverrideList : undefined,
@@ -156,7 +199,11 @@ export function DuplicatesDialog({
   const exportDropped = () => {
     const columnIds = table.columns.map((c) => c.id);
     const rows = groups.flatMap((g) => {
-      const res = resolveGroup(g, resolvedAction(g.key), columnIds, { keepBy: keepByCriterion, columnRules, cellOverrides: cellOverrideList });
+      const res = resolveGroup(g, resolvedAction(g.key), columnIds, {
+        keepBy: keepByCriterion,
+        columnRules,
+        cellOverrides: cellOverrideList,
+      });
       const dropped = new Set(res.droppedRowIds);
       return g.rows.filter((r) => dropped.has(r.id));
     });
@@ -191,7 +238,46 @@ export function DuplicatesDialog({
             <label className="flex items-center gap-1">
               <input type="radio" checked={mode === 'normalized'} onChange={() => setMode('normalized')} /> Normalisée (casse, accents, espaces)
             </label>
+            <label className="flex items-center gap-1">
+              <input type="radio" checked={mode === 'fuzzy'} onChange={() => setMode('fuzzy')} /> Approchée (fautes de frappe)
+            </label>
           </div>
+
+          {mode === 'fuzzy' && (
+            <div className="space-y-2 rounded-md border border-border px-2.5 py-2 text-[12px]">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2">
+                  <span className="text-text-muted">Ressemblance minimale</span>
+                  <input type="range" min={60} max={100} value={thresholdDraft} onChange={(e) => setThresholdDraft(Number(e.target.value))} />
+                  <span className="w-10 font-medium tabular-nums">{thresholdDraft} %</span>
+                </label>
+                <label className="flex items-center gap-1">
+                  <Checkbox checked={tokenized} onChange={() => setTokenized((v) => !v)} />
+                  Ordre des mots indifférent (« Fotso Bonito » = « Bonito Fotso »)
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-text-muted" title="Deux lignes ne sont comparées que si ces colonnes ont la même valeur">
+                  Doit être identique (facultatif) :
+                </span>
+                {table.columns
+                  .filter((c) => !keyColumnIds.has(c.id))
+                  .map((c) => (
+                    <label key={c.id} className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5">
+                      <Checkbox
+                        checked={blockingColumnIds.includes(c.id)}
+                        onChange={() => setBlockingColumnIds((prev) => (prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id]))}
+                      />
+                      <span className="cell-value">{c.name}</span>
+                    </label>
+                  ))}
+              </div>
+              <p className="text-[11px] text-text-faint">
+                Plus le pourcentage est bas, plus on trouve de doublons, mais aussi de faux doublons : vérifiez les groupes et marquez les erreurs « Pas un
+                doublon ».
+              </p>
+            </div>
+          )}
         </div>
 
         {keyColumnIds.size === 0 ? (
@@ -205,12 +291,14 @@ export function DuplicatesDialog({
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-alt px-2.5 py-2">
               <div className="flex flex-wrap items-center gap-3 text-[12px]">
                 <span className="text-text-muted">Action par défaut :</span>
-                {(Object.keys(ACTION_LABEL) as DedupAction[]).map((a) => (
-                  <label key={a} className="flex items-center gap-1">
-                    <input type="radio" checked={defaultAction === a} onChange={() => setDefaultAction(a)} />
-                    {ACTION_LABEL[a]}
-                  </label>
-                ))}
+                {(Object.keys(ACTION_LABEL) as DedupAction[])
+                  .filter((a) => a !== 'not_duplicate')
+                  .map((a) => (
+                    <label key={a} className="flex items-center gap-1">
+                      <input type="radio" checked={defaultAction === a} onChange={() => setDefaultAction(a)} />
+                      {ACTION_LABEL[a]}
+                    </label>
+                  ))}
               </div>
               {defaultAction === 'flag_only' && (
                 <Input className="h-7 w-40" value={flagColumnName} onChange={(e) => setFlagColumnName(e.target.value)} placeholder="_doublon" />

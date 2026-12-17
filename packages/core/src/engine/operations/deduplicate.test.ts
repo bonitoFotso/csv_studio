@@ -135,4 +135,39 @@ describe('deduplicate', () => {
     const rebuilt = def.rebind(portable.params, { nom: nomId, tel: telId });
     expect(rebuilt).toEqual(params);
   });
+
+  it('mode approché + « Pas un doublon » sur un groupe : ce groupe reste intact', () => {
+    const table = createTableFromRows('t', ['nom'], [{ nom: 'Jean Dupont' }, { nom: 'Jean Dupond' }, { nom: 'Kamga Paul' }, { nom: 'Kamga Paull' }]);
+    const def = getOperationDefinition('deduplicate');
+    const nomId = getColumnId(table, 'nom');
+    const params: DeduplicateParams = {
+      keyColumnIds: [nomId],
+      mode: 'fuzzy',
+      fuzzy: { threshold: 85, tokenized: true },
+      action: 'keep_first',
+      groupOverrides: [{ groupKey: '~KAMGA PAUL', action: 'not_duplicate' }],
+      countColumnName: 'nb',
+    };
+    const { table: out, report } = def.apply(table, params, {} as any);
+    expect(out.rows.map((r) => r.cells[nomId])).toEqual(['Jean Dupont', 'Kamga Paul', 'Kamga Paull']);
+    const nb = out.columns.find((c) => c.name === 'nb')!;
+    expect(out.rows.map((r) => r.cells[nb.id])).toEqual(['2', '1', '1']);
+    expect(report.rowsRemoved).toBe(1);
+  });
+
+  it('round-trip toPortable/rebind du mode approché avec colonnes de blocage', () => {
+    const table = sampleTable();
+    const def = getOperationDefinition('deduplicate');
+    const nomId = getColumnId(table, 'nom');
+    const telId = getColumnId(table, 'tel');
+    const params: DeduplicateParams = {
+      keyColumnIds: [nomId],
+      mode: 'fuzzy',
+      fuzzy: { threshold: 90, tokenized: false, blockingColumnIds: [telId] },
+      action: 'keep_first',
+    };
+    const portable = def.toPortable(params, table, {} as any);
+    expect(portable.columnNames.sort()).toEqual(['nom', 'tel']);
+    expect(def.rebind(portable.params, { nom: nomId, tel: telId })).toEqual(params);
+  });
 });
