@@ -1,19 +1,37 @@
 import { parseDateTimestamp } from './dateParse.ts';
+import { bagDistance, jaroWinklerSimilarity, levenshteinDistanceWithin, tokenSortedKey } from './fuzzy.ts';
 import { normalizeForComparison } from './normalize.ts';
 import { formatComputedNumber, parseTolerantNumber } from './numberParse.ts';
 import type { ColumnId, Row, RowId, Table } from './types.ts';
 
-export type DedupMode = 'exact' | 'normalized';
+export type DedupMode = 'exact' | 'normalized' | 'fuzzy';
+
+/** Réglages du mode `fuzzy` (doublons approchés). */
+export interface FuzzyDedupOptions {
+  /** Score minimal (0-100) pour que deux lignes soient considérées comme doublons. */
+  threshold: number;
+  /** Ordre des mots indifférent (« FOTSO Bonito » = « Bonito Fotso »). */
+  tokenized: boolean;
+  /**
+   * Colonnes qui doivent être identiques (après normalisation) pour que deux lignes soient
+   * comparées (ex. la ville : jamais deux personnes de villes différentes).
+   */
+  blockingColumnIds?: ColumnId[];
+}
+
+export const DEFAULT_FUZZY_DEDUP: FuzzyDedupOptions = { threshold: 85, tokenized: true };
 
 export interface DuplicateGroup {
   key: string;
   rows: Row[];
+  /** Mode `fuzzy` seulement : plus faible score (0-100) parmi les rapprochements qui ont formé le groupe. */
+  score?: number;
 }
 
-const KEY_SEPARATOR = '';
+const KEY_SEPARATOR = '\u0001'; // ne pas changer : les clés de groupe sont stockées dans les groupOverrides des pipelines enregistrés
 
 function buildKey(row: Row, keyColumnIds: ColumnId[], mode: DedupMode): string {
-  return keyColumnIds.map((id) => (mode === 'normalized' ? normalizeForComparison(row.cells[id] ?? '') : (row.cells[id] ?? ''))).join(KEY_SEPARATOR);
+  return keyColumnIds.map((id) => (mode === 'exact' ? (row.cells[id] ?? '') : normalizeForComparison(row.cells[id] ?? ''))).join(KEY_SEPARATOR);
 }
 
 export function groupRowsByKey(rows: Row[], keyColumnIds: ColumnId[], mode: DedupMode): Map<string, Row[]> {
@@ -28,12 +46,119 @@ export function groupRowsByKey(rows: Row[], keyColumnIds: ColumnId[], mode: Dedu
 }
 
 /** Seuls les groupes de 2 lignes ou plus sont des doublons. */
-export function computeDuplicateGroups(table: Table, keyColumnIds: ColumnId[], mode: DedupMode): DuplicateGroup[] {
+export function computeDuplicateGroups(table: Table, keyColumnIds: ColumnId[], mode: DedupMode, fuzzy?: FuzzyDedupOptions): DuplicateGroup[] {
   if (keyColumnIds.length === 0) return [];
+  if (mode === 'fuzzy') return computeFuzzyDuplicateGroups(table.rows, keyColumnIds, fuzzy ?? DEFAULT_FUZZY_DEDUP);
   const groups = groupRowsByKey(table.rows, keyColumnIds, mode);
   const result: DuplicateGroup[] = [];
   for (const [key, rows] of groups) {
     if (rows.length > 1) result.push({ key, rows });
+  }
+  return result;
+}
+
+/** Texte comparé en mode approché : valeurs des clés normalisées, mots triés si `tokenized`. */
+export function fuzzyComparisonText(row: Row, keyColumnIds: ColumnId[], tokenized: boolean): string {
+  const joined = keyColumnIds.map((id) => row.cells[id] ?? '').join(' ');
+  return tokenized ? tokenSortedKey(joined) : normalizeForComparison(joined);
+}
+
+/** Nombre de voisines comparées à chaque ligne après tri (voir `computeFuzzyDuplicateGroups`). */
+export const FUZZY_WINDOW = 40;
+
+/**
+ * Doublons approchés : deux lignes sont liées si leur score >= seuil, les groupes sont les
+ * composantes connexes. Seules les paires voisines après tri sont comparées (voisinage trié, deux
+ * sens) : deux clés qui diffèrent à la fois au début et à la fin, séparées par beaucoup d'autres
+ * clés, peuvent échapper — compromis assumé pour rester rapide sur de grosses tables (transitivité : A~B et B~C mettent A, B, C ensemble). Les lignes à clé
+ * vide ne sont jamais doublons. Clé de groupe = texte comparé de sa première ligne (unique : deux
+ * textes identiques ont un score de 100 et sont toujours dans le même groupe), donc déterministe.
+ */
+function computeFuzzyDuplicateGroups(rows: Row[], keyColumnIds: ColumnId[], options: FuzzyDedupOptions): DuplicateGroup[] {
+  const threshold = Math.min(100, Math.max(0, options.threshold));
+  const texts = rows.map((r) => fuzzyComparisonText(r, keyColumnIds, options.tokenized));
+  const blocking = options.blockingColumnIds ?? [];
+
+  // Union-find sur les index de lignes.
+  const parent = rows.map((_, i) => i);
+  const find = (i: number): number => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  const minScore = new Map<number, number>();
+  const union = (a: number, b: number, score: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    const merged = Math.min(score, minScore.get(ra) ?? 100, minScore.get(rb) ?? 100);
+    if (ra === rb) {
+      minScore.set(ra, Math.min(minScore.get(ra) ?? 100, score));
+      return;
+    }
+    // La racine est toujours le plus petit index : le groupe garde l'ordre de la table.
+    const [root, child] = ra < rb ? [ra, rb] : [rb, ra];
+    parent[child] = root;
+    minScore.set(root, merged);
+    minScore.delete(child);
+  };
+
+  // Voisinage trié : on ne compare chaque ligne qu'à ses FUZZY_WINDOW voisines après tri du texte
+  // comparé (fautes en fin de clé), puis après tri du texte retourné (fautes en début de clé).
+  // Linéaire en nombre de lignes — comparer toutes les paires prend des minutes dès 10 000 lignes.
+  const blockKeys = rows.map((row) => (blocking.length > 0 ? blocking.map((id) => normalizeForComparison(row.cells[id] ?? '')).join(KEY_SEPARATOR) : ''));
+  const candidates = rows.map((_, i) => i).filter((i) => texts[i] !== '');
+  const reversed = texts.map((t) => [...t].reverse().join(''));
+  // Score arrondi >= seuil  <=>  (JW + Lev) / 2 >= (seuil - 0,5) / 100. Comme JW <= 1, il faut
+  // Lev >= 2t - 1, soit une distance <= (2 - 2t) × longueur : la distance par lettres (minorant bon
+  // marché) écarte d'abord les paires sans espoir, puis Levenshtein s'arrête dès que la borne
+  // (affinée par le JW calculé) est dépassée. Résultat identique au calcul complet, en bien plus rapide.
+  const t = (threshold - 0.5) / 100;
+  const EPS = 1e-9;
+  const compare = (i: number, j: number) => {
+    if (blockKeys[i] !== blockKeys[j]) return;
+    const a = texts[i];
+    const b = texts[j];
+    if (a === b) {
+      union(i, j, 100);
+      return;
+    }
+    const maxLen = Math.max(a.length, b.length);
+    const kMax = Math.floor((2 - 2 * t) * maxLen + EPS);
+    if (Math.abs(a.length - b.length) > kMax || bagDistance(a, b) > kMax) return;
+    const jw = jaroWinklerSimilarity(a, b);
+    const k = Math.floor((1 - 2 * t + jw) * maxLen + EPS);
+    const d = levenshteinDistanceWithin(a, b, k);
+    if (d > k) return;
+    const score = Math.round(((jw + (1 - d / maxLen)) / 2) * 100);
+    if (score >= threshold) union(i, j, score);
+  };
+  for (const sortText of [texts, reversed]) {
+    const order = [...candidates].sort((a, b) => {
+      if (blockKeys[a] !== blockKeys[b]) return blockKeys[a] < blockKeys[b] ? -1 : 1;
+      if (sortText[a] !== sortText[b]) return sortText[a] < sortText[b] ? -1 : 1;
+      return a - b;
+    });
+    for (let x = 0; x < order.length; x++) {
+      for (let y = x + 1; y < Math.min(order.length, x + 1 + FUZZY_WINDOW); y++) {
+        if (blockKeys[order[x]] !== blockKeys[order[y]]) break;
+        compare(order[x], order[y]);
+      }
+    }
+  }
+
+  const members = new Map<number, number[]>();
+  rows.forEach((_, i) => {
+    const root = find(i);
+    const list = members.get(root);
+    if (list) list.push(i);
+    else members.set(root, [i]);
+  });
+  const result: DuplicateGroup[] = [];
+  for (const [root, idx] of [...members.entries()].sort((a, b) => a[0] - b[0])) {
+    if (idx.length < 2) continue;
+    result.push({ key: `~${texts[root]}`, rows: idx.map((i) => rows[i]), score: minScore.get(root) ?? 100 });
   }
   return result;
 }
@@ -236,10 +361,18 @@ export function rowByCriterion(rows: Row[], criterion: KeepByCriterion): Row {
   return best;
 }
 
-export type GroupAction = 'keep_first' | 'keep_last' | 'keep_most_complete' | 'keep_by_column' | 'merge_first_nonempty' | 'flag_only';
+export type GroupAction =
+  | 'keep_first'
+  | 'keep_last'
+  | 'keep_most_complete'
+  | 'keep_by_column'
+  | 'merge_first_nonempty'
+  | 'flag_only'
+  /** Faux positif (surtout en mode approché) : le groupe est laissé tel quel, sans marque. */
+  | 'not_duplicate';
 
 export interface GroupResolution {
-  /** Ligne résultante (même `id` que la ligne gardée), ou `null` pour `flag_only` (rien n'est fusionné). */
+  /** Ligne résultante (même `id` que la ligne gardée), ou `null` pour `flag_only`/`not_duplicate` (rien n'est fusionné). */
   result: Row | null;
   /** Lignes du groupe retirées de la table. */
   droppedRowIds: RowId[];
@@ -257,7 +390,7 @@ export function resolveGroup(
   columnIds: ColumnId[],
   options: { keepBy?: KeepByCriterion; columnRules?: ColumnMergeRule[]; cellOverrides?: CellOverride[] } = {},
 ): GroupResolution {
-  if (action === 'flag_only') return { result: null, droppedRowIds: [], changedColumnIds: [] };
+  if (action === 'flag_only' || action === 'not_duplicate') return { result: null, droppedRowIds: [], changedColumnIds: [] };
 
   let kept: Row;
   let cells: Record<string, string>;

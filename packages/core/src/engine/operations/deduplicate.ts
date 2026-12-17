@@ -5,6 +5,7 @@ import {
   type CellOverride,
   type ColumnMergeRule,
   type DedupMode,
+  type FuzzyDedupOptions,
   type GroupAction,
   type KeepByCriterion,
   type MergeRule,
@@ -17,6 +18,8 @@ export type DedupAction = GroupAction;
 export interface DeduplicateParams {
   keyColumnIds: ColumnId[];
   mode: DedupMode;
+  /** Réglages du mode `fuzzy` (seuil, ordre des mots, colonnes de blocage). */
+  fuzzy?: FuzzyDedupOptions;
   action: DedupAction;
   flagColumnName?: string;
   /** Action différente pour un groupe précis (clé de comparaison -> action), pour les décisions au cas par cas dans l'écran de revue. */
@@ -37,7 +40,7 @@ function resolveAction(groupKey: string, params: DeduplicateParams): DedupAction
 
 /** Plan de dédoublonnage, sans construire la table : partagé par `apply` et par l'écran de revue (lignes supprimées à archiver). */
 export function planDeduplication(table: Table, params: DeduplicateParams) {
-  const groups = computeDuplicateGroups(table, params.keyColumnIds, params.mode);
+  const groups = computeDuplicateGroups(table, params.keyColumnIds, params.mode, params.fuzzy);
   const columnIds = table.columns.map((c) => c.id);
 
   const flaggedRowIds = new Set<RowId>();
@@ -48,6 +51,7 @@ export function planDeduplication(table: Table, params: DeduplicateParams) {
 
   for (const group of groups) {
     const action = resolveAction(group.key, params);
+    if (action === 'not_duplicate') continue;
     for (const r of group.rows) groupSizeByRowId.set(r.id, group.rows.length);
     if (action === 'flag_only') {
       for (const r of group.rows) flaggedRowIds.add(r.id);
@@ -106,7 +110,7 @@ export const deduplicateDefinition: OperationDefinition<DeduplicateParams> = {
         rowsRemoved: table.rows.length - rows.length,
         rowsModified: modifiedCount,
         notes: [
-          `${groups.length} groupe(s) de doublons détecté(s) sur ${table.rows.length} lignes`,
+          `${groups.length} groupe(s) de doublons détecté(s) sur ${table.rows.length} lignes${params.mode === 'fuzzy' ? ` (approché, seuil ${params.fuzzy?.threshold ?? 85})` : ''}`,
           ...(flagColumnId ? [`${flaggedRowIds.size} ligne(s) marquée(s) dans « ${params.flagColumnName?.trim() || '_doublon'} »`] : []),
           ...(params.columnRules?.length ? [`${params.columnRules.length} règle(s) de fusion par colonne`] : []),
           ...(params.cellOverrides?.length ? [`${params.cellOverrides.length} valeur(s) choisie(s) à la main`] : []),
@@ -122,8 +126,13 @@ export const deduplicateDefinition: OperationDefinition<DeduplicateParams> = {
       : undefined;
     const columnRules = params.columnRules?.map((r) => ({ columnName: columnName(tableBeforeStep, r.columnId), rule: r.rule }));
     const cellOverrides = params.cellOverrides?.map((o) => ({ groupKey: o.groupKey, columnName: columnName(tableBeforeStep, o.columnId), value: o.value }));
+    const blockingNames = params.fuzzy?.blockingColumnIds?.map((id) => columnName(tableBeforeStep, id));
+    const fuzzy = params.fuzzy
+      ? { threshold: params.fuzzy.threshold, tokenized: params.fuzzy.tokenized, ...(blockingNames ? { blockingColumnNames: blockingNames } : {}) }
+      : undefined;
     const referenced = new Set([
       ...names,
+      ...(blockingNames ?? []),
       ...(keepBy ? [keepBy.columnName] : []),
       ...(columnRules ?? []).map((r) => r.columnName),
       ...(cellOverrides ?? []).map((o) => o.columnName),
@@ -132,6 +141,7 @@ export const deduplicateDefinition: OperationDefinition<DeduplicateParams> = {
       params: {
         keyColumnNames: names,
         mode: params.mode,
+        fuzzy,
         action: params.action,
         flagColumnName: params.flagColumnName,
         groupOverrides: params.groupOverrides,
@@ -148,6 +158,7 @@ export const deduplicateDefinition: OperationDefinition<DeduplicateParams> = {
     const p = portableParams as {
       keyColumnNames: string[];
       mode: DedupMode;
+      fuzzy?: { threshold: number; tokenized: boolean; blockingColumnNames?: string[] };
       action: DedupAction;
       flagColumnName?: string;
       groupOverrides?: DeduplicateParams['groupOverrides'];
@@ -159,6 +170,13 @@ export const deduplicateDefinition: OperationDefinition<DeduplicateParams> = {
     return {
       keyColumnIds: p.keyColumnNames.map((n) => resolveId(nameToId, n)),
       mode: p.mode,
+      fuzzy: p.fuzzy
+        ? {
+            threshold: p.fuzzy.threshold,
+            tokenized: p.fuzzy.tokenized,
+            ...(p.fuzzy.blockingColumnNames ? { blockingColumnIds: p.fuzzy.blockingColumnNames.map((n) => resolveId(nameToId, n)) } : {}),
+          }
+        : undefined,
       action: p.action,
       flagColumnName: p.flagColumnName,
       groupOverrides: p.groupOverrides,

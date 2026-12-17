@@ -1,5 +1,5 @@
 import { createId } from '@csv-studio/core/engine/ids.ts';
-import type { DedupMode, DuplicateGroup } from '@csv-studio/core/engine/dedupe.ts';
+import type { DedupMode, DuplicateGroup, FuzzyDedupOptions } from '@csv-studio/core/engine/dedupe.ts';
 import type { KeyPair, MatchResult } from '@csv-studio/core/engine/join.ts';
 import type { FuzzyMatchConfig, FuzzyResolution } from '@csv-studio/core/engine/fuzzyJoin.ts';
 import type { ReplayOptions } from '@csv-studio/core/engine/replay.ts';
@@ -84,8 +84,8 @@ export const workerClient = {
     );
   },
 
-  computeDuplicateGroups(table: Table, keyColumnIds: ColumnId[], mode: DedupMode): WorkerCall<DuplicateGroup[]> {
-    return callWorker({ kind: 'dedupe', table, keyColumnIds, mode });
+  computeDuplicateGroups(table: Table, keyColumnIds: ColumnId[], mode: DedupMode, fuzzy?: FuzzyDedupOptions): WorkerCall<DuplicateGroup[]> {
+    return callWorker({ kind: 'dedupe', table, keyColumnIds, mode, fuzzy });
   },
 
   matchRowsExact(leftRows: Row[], rightRows: Row[], keyPairs: KeyPair[]): WorkerCall<MatchResult[]> {

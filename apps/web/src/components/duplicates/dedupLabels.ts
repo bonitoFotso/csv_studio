@@ -10,6 +10,7 @@ export const ACTION_LABEL: Record<DedupAction, string> = {
   keep_by_column: 'Garder selon un critère',
   merge_first_nonempty: 'Fusionner (1re valeur non vide)',
   flag_only: 'Marquer seulement',
+  not_duplicate: 'Pas un doublon',
 };
 
 export const RULE_LABEL: Record<MergeRuleKind | 'none', string> = {
